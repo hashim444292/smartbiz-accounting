@@ -542,6 +542,141 @@ export async function getFbrConfig(businessId: string): Promise<FbrConfig> {
   };
 }
 
+const BRANCH_FBR_KEY_PREFIX = "branch_fbr_";
+
+export interface BranchFbrPosCredentials {
+  fbrPosId: string;
+  fbrBearerToken: string;
+}
+
+/**
+ * Fetches branch-level Tier-1 POS credentials (POSID & Bearer Token) from AppSetting / fallbackStore.
+ * Strictly for Tier-1 POS branches; returns empty strings if not configured.
+ */
+export async function getBranchFbrPosCredentials(
+  businessId: string,
+  branchId: string
+): Promise<BranchFbrPosCredentials> {
+  if (!businessId || !branchId) return { fbrPosId: "", fbrBearerToken: "" };
+  const key = `${BRANCH_FBR_KEY_PREFIX}${branchId}`;
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const setting = await prisma.appSetting.findUnique({
+        where: { businessId_key: { businessId, key } },
+      });
+      if (setting?.value) {
+        const parsed = JSON.parse(setting.value);
+        return {
+          fbrPosId: String(parsed.fbrPosId || "").trim(),
+          fbrBearerToken: String(parsed.fbrBearerToken || "").trim(),
+        };
+      }
+    } catch {
+      // Fall back to fallbackStore when DB is offline
+    }
+  }
+
+  const fbBranch = (fallbackStore.branches || []).find(
+    (b: any) => b.id === branchId && b.businessId === businessId
+  ) as any;
+  return {
+    fbrPosId: String(fbBranch?.fbrPosId || "").trim(),
+    fbrBearerToken: String(fbBranch?.fbrBearerToken || "").trim(),
+  };
+}
+
+/**
+ * Loads all branch-level Tier-1 POS credentials for a company in one query.
+ */
+export async function getAllBranchFbrPosCredentials(
+  businessId: string
+): Promise<Record<string, BranchFbrPosCredentials>> {
+  const result: Record<string, BranchFbrPosCredentials> = {};
+  if (!businessId) return result;
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const settings = await prisma.appSetting.findMany({
+        where: {
+          businessId,
+          key: { startsWith: BRANCH_FBR_KEY_PREFIX },
+        },
+      });
+      for (const s of settings) {
+        const branchId = s.key.slice(BRANCH_FBR_KEY_PREFIX.length);
+        try {
+          const parsed = JSON.parse(s.value);
+          result[branchId] = {
+            fbrPosId: String(parsed.fbrPosId || "").trim(),
+            fbrBearerToken: String(parsed.fbrBearerToken || "").trim(),
+          };
+        } catch {}
+      }
+      return result;
+    } catch {}
+  }
+
+  for (const b of (fallbackStore.branches || []) as any[]) {
+    if (b.businessId === businessId && (b.fbrPosId || b.fbrBearerToken)) {
+      result[b.id] = {
+        fbrPosId: String(b.fbrPosId || "").trim(),
+        fbrBearerToken: String(b.fbrBearerToken || "").trim(),
+      };
+    }
+  }
+  return result;
+}
+
+/**
+ * Saves or clears branch-level Tier-1 POS credentials in AppSetting & fallbackStore.
+ */
+export async function saveBranchFbrPosCredentials(
+  businessId: string,
+  branchId: string,
+  creds: { fbrPosId?: string; fbrBearerToken?: string }
+): Promise<void> {
+  if (!businessId || !branchId) return;
+  const fbrPosId = String(creds.fbrPosId || "").trim();
+  const fbrBearerToken = String(creds.fbrBearerToken || "").trim();
+  const key = `${BRANCH_FBR_KEY_PREFIX}${branchId}`;
+
+  if (process.env.DATABASE_URL) {
+    try {
+      if (!fbrPosId && !fbrBearerToken) {
+        await prisma.appSetting.deleteMany({ where: { businessId, key } });
+      } else {
+        await prisma.appSetting.upsert({
+          where: { businessId_key: { businessId, key } },
+          update: { value: JSON.stringify({ fbrPosId, fbrBearerToken }) },
+          create: { businessId, key, value: JSON.stringify({ fbrPosId, fbrBearerToken }) },
+        });
+      }
+    } catch {}
+  }
+
+  const fbBranch = (fallbackStore.branches || []).find(
+    (b: any) => b.id === branchId && b.businessId === businessId
+  ) as any;
+  if (fbBranch) {
+    fbBranch.fbrPosId = fbrPosId;
+    fbBranch.fbrBearerToken = fbrBearerToken;
+  }
+}
+
+export async function deleteBranchFbrPosCredentials(
+  businessId: string,
+  branchId: string
+): Promise<void> {
+  if (!businessId || !branchId) return;
+  const key = `${BRANCH_FBR_KEY_PREFIX}${branchId}`;
+  if (process.env.DATABASE_URL) {
+    try {
+      await prisma.appSetting.deleteMany({ where: { businessId, key } });
+    } catch {}
+  }
+}
+
 export async function saveFbrConfig(businessId: string, config: Partial<FbrConfig>) {
   const keysToSave: Record<string, string> = {};
 
@@ -1450,7 +1585,7 @@ async function executeTransmitSaleToFbr(
   }
 
   // 2. Fetch FBR Configuration
-  const config = await getFbrConfig(sale.businessId);
+  let config = await getFbrConfig(sale.businessId);
   let isPos = config.integrationType === "TIER1_POS";
   if (config.integrationType === "BOTH") {
     const forcedEngine = (options as any).forceEngine || (options as any).engine;
@@ -1468,8 +1603,23 @@ async function executeTransmitSaleToFbr(
 
   let token = (options.overrideToken || config.token || "").trim();
   if (isPos) {
-    if (!token || token.startsWith("121f8deb")) {
-      token = (config.posToken || "7c8ba514-1b87-37a6-bda7-162c95c4d826").trim();
+    // Branch-level Tier-1 POS ID & Token override (strictly for POS, never DI)
+    const saleBranchId = (sale as any).branchId;
+    let branchPosToken = "";
+    if (saleBranchId) {
+      const branchCreds = await getBranchFbrPosCredentials(sale.businessId, saleBranchId);
+      if (branchCreds.fbrPosId) {
+        config = { ...config, posId: branchCreds.fbrPosId };
+      }
+      if (branchCreds.fbrBearerToken) {
+        branchPosToken = branchCreds.fbrBearerToken;
+      }
+    }
+
+    if (branchPosToken && !options.overrideToken) {
+      token = branchPosToken;
+    } else if (!token || token.startsWith("121f8deb")) {
+      token = (branchPosToken || config.posToken || "7c8ba514-1b87-37a6-bda7-162c95c4d826").trim();
     }
   } else {
     if (!token || token.startsWith("7c8ba514")) {
@@ -1892,7 +2042,7 @@ export async function executeTransmitFbrCreditNote(
     }
   }
 
-  const config = await getFbrConfig(sale.businessId);
+  let config = await getFbrConfig(sale.businessId);
   const isDiMode =
     sale.fbrStatus === "SUCCESS" &&
     (Boolean(sale.fbrInvoiceNumber && sale.fbrInvoiceNumber.includes("DI")) ||
@@ -1915,7 +2065,21 @@ export async function executeTransmitFbrCreditNote(
   if (token === "N/A" || config.posToken === "N/A") {
     token = "N/A";
   } else if (isPos) {
-    if (!token || token.startsWith("121f8deb")) {
+    const saleBranchId = (sale as any).branchId;
+    let branchPosToken = "";
+    if (saleBranchId) {
+      const branchCreds = await getBranchFbrPosCredentials(sale.businessId, saleBranchId);
+      if (branchCreds.fbrPosId) {
+        config = { ...config, posId: branchCreds.fbrPosId };
+      }
+      if (branchCreds.fbrBearerToken) {
+        branchPosToken = branchCreds.fbrBearerToken;
+      }
+    }
+
+    if (branchPosToken) {
+      token = branchPosToken;
+    } else if (!token || token.startsWith("121f8deb")) {
       token = (config.posToken || "7c8ba514-1b87-37a6-bda7-162c95c4d826").trim();
     }
   } else {

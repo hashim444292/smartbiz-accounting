@@ -2,6 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { fallbackStore, storeUpdateBranch, storeDeleteBranch } from "@/lib/fallbackStore";
+import { saveBranchFbrPosCredentials, deleteBranchFbrPosCredentials } from "@/services/fbrService";
+
+function isPlatformAdminRole(role?: string | null): boolean {
+  return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
+function isPosEnabledBusiness(biz: any): boolean {
+  if (!biz) return false;
+  if (biz.packageType === "ACCOUNTING_ONLY" || biz.packageType === "FBR_INVOICING_ONLY") return false;
+  if (biz.integrationType === "DIGITAL_INVOICING" || biz.fbrIntegrationType === "DIGITAL_INVOICING") return false;
+  return (
+    biz.integrationType === "TIER1_POS" ||
+    biz.integrationType === "BOTH" ||
+    biz.fbrIntegrationType === "TIER1_POS" ||
+    biz.fbrIntegrationType === "BOTH" ||
+    biz.packageType === "POS_COMBO" ||
+    biz.packageType === "FULL_SUITE"
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -60,10 +79,10 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== "SUPER_ADMIN") {
+    const session = await getSession(req);
+    if (!session || !isPlatformAdminRole(session.role)) {
       return NextResponse.json(
-        { success: false, error: "Access denied. Only Platform Super Admin can update branches." },
+        { success: false, error: "Access denied. Only Platform Admin can update branches." },
         { status: 403 }
       );
     }
@@ -81,11 +100,28 @@ export async function PUT(
     if (body.managerName !== undefined) updates.managerName = body.managerName.trim();
     if (body.isActive !== undefined) updates.isActive = Boolean(body.isActive);
 
+    const applyPosCredentials = async (bizId: string) => {
+      if (body.fbrPosId === undefined && body.fbrBearerToken === undefined) return;
+      let comp: any = null;
+      try {
+        comp = await prisma.business.findUnique({ where: { id: bizId } });
+      } catch {
+        comp = fallbackStore.companies.find((c) => c.id === bizId);
+      }
+      if (isPosEnabledBusiness(comp)) {
+        await saveBranchFbrPosCredentials(bizId, id, {
+          fbrPosId: body.fbrPosId,
+          fbrBearerToken: body.fbrBearerToken,
+        });
+      }
+    };
+
     try {
       const updated = await prisma.branch.update({
         where: { id },
         data: updates,
       });
+      await applyPosCredentials(updated.businessId);
       return NextResponse.json({
         success: true,
         data: updated,
@@ -96,6 +132,7 @@ export async function PUT(
       if (!updated) {
         return NextResponse.json({ success: false, error: "Branch not found" }, { status: 404 });
       }
+      await applyPosCredentials(updated.businessId);
       return NextResponse.json({
         success: true,
         data: updated,
@@ -116,10 +153,10 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== "SUPER_ADMIN") {
+    const session = await getSession(req);
+    if (!session || !isPlatformAdminRole(session.role)) {
       return NextResponse.json(
-        { success: false, error: "Access denied. Only Platform Super Admin can remove branches." },
+        { success: false, error: "Access denied. Only Platform Admin can remove branches." },
         { status: 403 }
       );
     }
@@ -127,17 +164,22 @@ export async function DELETE(
     const { id } = params;
 
     try {
-      await prisma.branch.delete({
+      const deleted = await prisma.branch.delete({
         where: { id },
       });
+      await deleteBranchFbrPosCredentials(deleted.businessId, id);
       return NextResponse.json({
         success: true,
         message: "Branch removed successfully",
       });
     } catch {
+      const fbBranch = fallbackStore.branches?.find((b) => b.id === id);
       const deleted = storeDeleteBranch(id);
       if (!deleted) {
         return NextResponse.json({ success: false, error: "Branch not found" }, { status: 404 });
+      }
+      if (fbBranch?.businessId) {
+        await deleteBranchFbrPosCredentials(fbBranch.businessId, id);
       }
       return NextResponse.json({
         success: true,

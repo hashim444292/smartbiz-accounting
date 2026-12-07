@@ -41,7 +41,18 @@ export default function BranchesManagementPage() {
   const router = useRouter();
   const { user, activeCompany, switchBranch, activeBranchId, refreshSession } = useAuth();
   const { language, t } = useLanguage();
-  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const isSuperAdmin = user?.role === "SUPER_ADMIN" || user?.role === "ADMIN";
+  const isPosCompany =
+    activeCompany?.packageType !== "ACCOUNTING_ONLY" &&
+    activeCompany?.packageType !== "FBR_INVOICING_ONLY" &&
+    activeCompany?.integrationType !== "DIGITAL_INVOICING" &&
+    (activeCompany as any)?.fbrIntegrationType !== "DIGITAL_INVOICING" &&
+    (activeCompany?.integrationType === "TIER1_POS" ||
+      activeCompany?.integrationType === "BOTH" ||
+      (activeCompany as any)?.fbrIntegrationType === "TIER1_POS" ||
+      (activeCompany as any)?.fbrIntegrationType === "BOTH" ||
+      activeCompany?.packageType === "POS_COMBO" ||
+      activeCompany?.packageType === "FULL_SUITE");
 
   const [branches, setBranches] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -82,6 +93,8 @@ export default function BranchesManagementPage() {
     email: "",
     managerName: "",
     isActive: true,
+    fbrPosId: "",
+    fbrBearerToken: "",
   };
   const [formData, setFormData] = useState(initialFormState);
   const [submitting, setSubmitting] = useState(false);
@@ -355,8 +368,54 @@ export default function BranchesManagementPage() {
       email: b.email || "",
       managerName: b.managerName || "",
       isActive: b.isActive !== undefined ? b.isActive : true,
+      fbrPosId: b.fbrPosId || "",
+      fbrBearerToken: b.fbrBearerToken || "",
     });
     setEditModalOpen(true);
+  };
+
+  const renderPosCredentialsFields = () => {
+    if (!isSuperAdmin || !isPosCompany) return null;
+    return (
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+            <ShieldCheck className="h-4 w-4 text-indigo-600" />
+            <span>FBR Tier-1 POS Credentials (Branch Specific)</span>
+          </div>
+          <span className="text-[10px] font-semibold text-indigo-600">POS Only</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+              Branch FBR POS ID
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. 142589"
+              value={formData.fbrPosId}
+              onChange={(e) => setFormData({ ...formData, fbrPosId: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-mono text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+              Branch FBR Bearer Token
+            </label>
+            <input
+              type="text"
+              placeholder="UUID / FBR POS Token"
+              value={formData.fbrBearerToken}
+              onChange={(e) => setFormData({ ...formData, fbrBearerToken: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-mono text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+        </div>
+        <p className="text-[10px] text-indigo-700">
+          Leave blank to use the company&apos;s main FBR POS ID &amp; Token.
+        </p>
+      </div>
+    );
   };
 
   const openAssign = (b: any) => {
@@ -769,7 +828,14 @@ export default function BranchesManagementPage() {
                     </div>
                   </div>
 
-                  {/* Action Buttons */}
+                    {isSuperAdmin && isPosCompany && branch.fbrPosId && (
+                      <div className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-mono font-bold text-indigo-700 border border-indigo-200">
+                        <ShieldCheck className="h-3 w-3" />
+                        <span>POSID: {branch.fbrPosId}</span>
+                      </div>
+                    )}
+
+                    {/* Action Buttons */}
                   <div className="pt-2 flex items-center justify-between border-t border-slate-100">
                     <button
                       onClick={() => switchBranch(branch.id)}
@@ -1081,6 +1147,8 @@ export default function BranchesManagementPage() {
                 />
               </div>
 
+              {renderPosCredentialsFields()}
+
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
@@ -1219,6 +1287,8 @@ export default function BranchesManagementPage() {
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
+
+              {renderPosCredentialsFields()}
 
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button

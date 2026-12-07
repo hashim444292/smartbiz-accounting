@@ -4,11 +4,32 @@ import { getActiveBusinessId } from "@/lib/businessHelper";
 import { getSession } from "@/lib/auth";
 import { fallbackStore, storeGetBranches, storeAddBranch } from "@/lib/fallbackStore";
 import { round2 } from "@/lib/decimal";
+import { getAllBranchFbrPosCredentials, saveBranchFbrPosCredentials } from "@/services/fbrService";
+
+function isPlatformAdminRole(role?: string | null): boolean {
+  return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
+function isPosEnabledBusiness(biz: any): boolean {
+  if (!biz) return false;
+  if (biz.packageType === "ACCOUNTING_ONLY" || biz.packageType === "FBR_INVOICING_ONLY") return false;
+  if (biz.integrationType === "DIGITAL_INVOICING" || biz.fbrIntegrationType === "DIGITAL_INVOICING") return false;
+  return (
+    biz.integrationType === "TIER1_POS" ||
+    biz.integrationType === "BOTH" ||
+    biz.fbrIntegrationType === "TIER1_POS" ||
+    biz.fbrIntegrationType === "BOTH" ||
+    biz.packageType === "POS_COMBO" ||
+    biz.packageType === "FULL_SUITE"
+  );
+}
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    const session = await getSession(req);
+    const canViewTokens = isPlatformAdminRole(session?.role);
     const businessId = await getActiveBusinessId(req);
 
     let branches: any[] = [];
@@ -49,6 +70,8 @@ export async function GET(req: NextRequest) {
       users = fallbackStore.users.filter((u) => u.companyIds && u.companyIds.includes(businessId));
     }
 
+    const branchPosCreds = await getAllBranchFbrPosCredentials(businessId);
+
     // Attach computed branch statistics
     const branchesWithStats = branches.map((b) => {
       const branchSales = sales.filter((s) => s.branchId === b.id);
@@ -57,9 +80,13 @@ export async function GET(req: NextRequest) {
 
       const totalSales = branchSales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
       const totalExpenses = branchExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const posCreds = branchPosCreds[b.id];
 
       return {
         ...b,
+        fbrPosId: posCreds?.fbrPosId || "",
+        ...(canViewTokens ? { fbrBearerToken: posCreds?.fbrBearerToken || "" } : {}),
+        hasFbrPosConfig: Boolean(posCreds?.fbrPosId && posCreds?.fbrBearerToken),
         staffCount: branchStaff.length,
         staffMembers: branchStaff.map((u: any) => ({
           id: u.id,
@@ -88,10 +115,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== "SUPER_ADMIN") {
+    const session = await getSession(req);
+    if (!session || !isPlatformAdminRole(session.role)) {
       return NextResponse.json(
-        { success: false, error: "Access denied. Only Platform Super Admin can provision new branches for this company. Please contact support to add branches." },
+        { success: false, error: "Access denied. Only Platform Admin can provision new branches for this company. Please contact support to add branches." },
         { status: 403 }
       );
     }
@@ -106,17 +133,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate Super Admin authorization gate
-    let canCreateBranches = false;
+    // Validate Super Admin authorization gate & POS eligibility
+    let comp: any = null;
     try {
-      const comp = await prisma.business.findUnique({ where: { id: businessId } });
-      canCreateBranches = Boolean(comp?.canCreateBranches);
+      comp = await prisma.business.findUnique({ where: { id: businessId } });
     } catch {
-      const comp = fallbackStore.companies.find((c) => c.id === businessId);
-      canCreateBranches = Boolean(comp?.canCreateBranches);
+      comp = fallbackStore.companies.find((c) => c.id === businessId);
     }
+    const canCreateBranches = Boolean(comp?.canCreateBranches);
 
-    if (!canCreateBranches && session?.role !== "SUPER_ADMIN") {
+    if (!canCreateBranches && !isPlatformAdminRole(session?.role)) {
       return NextResponse.json(
         {
           success: false,
@@ -138,20 +164,40 @@ export async function POST(req: NextRequest) {
       isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
     };
 
+    const allowPosCreds = isPosEnabledBusiness(comp);
+
     try {
       const newBranch = await prisma.branch.create({
         data: branchData,
       });
+      if (allowPosCreds && (body.fbrPosId !== undefined || body.fbrBearerToken !== undefined)) {
+        await saveBranchFbrPosCredentials(businessId, newBranch.id, {
+          fbrPosId: body.fbrPosId,
+          fbrBearerToken: body.fbrBearerToken,
+        });
+      }
       return NextResponse.json({
         success: true,
-        data: newBranch,
+        data: {
+          ...newBranch,
+          fbrPosId: allowPosCreds ? String(body.fbrPosId || "").trim() : "",
+        },
         message: "Branch created successfully",
       });
     } catch {
       const fallbackBranch = storeAddBranch(branchData);
+      if (allowPosCreds && (body.fbrPosId !== undefined || body.fbrBearerToken !== undefined)) {
+        await saveBranchFbrPosCredentials(businessId, fallbackBranch.id, {
+          fbrPosId: body.fbrPosId,
+          fbrBearerToken: body.fbrBearerToken,
+        });
+      }
       return NextResponse.json({
         success: true,
-        data: fallbackBranch,
+        data: {
+          ...fallbackBranch,
+          fbrPosId: allowPosCreds ? String(body.fbrPosId || "").trim() : "",
+        },
         message: "Branch created successfully in fallback store",
         fallback: true,
       });
