@@ -368,6 +368,12 @@ export function Sidebar({
                     return false;
                   }
                   // Preserve Products Catalog (/products) and Add Product (/products/create) for invoicing items
+                  if (item.href === "/products" || item.href === "/products/create") {
+                    if (userRole !== "SUPER_ADMIN" && userRole !== "ADMIN" && user?.allowedModules && user.allowedModules.length > 0 && item.userPermKey) {
+                      return user.allowedModules.includes(item.userPermKey);
+                    }
+                    return true;
+                  }
                 }
                 if (activeCompany?.enabledModules && !activeCompany.enabledModules.includes(item.moduleKey)) {
                   return false;
