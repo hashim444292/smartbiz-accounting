@@ -261,9 +261,9 @@ export default function CreateProductPage() {
   }
 
   return (
-    <div className="space-y-6 pb-28 max-w-4xl mx-auto">
+    <div className="space-y-6 pb-10 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <Link
             href="/products"
@@ -280,7 +280,7 @@ export default function CreateProductPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Link
             href="/products/import"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition shadow-2xs"
@@ -289,7 +289,17 @@ export default function CreateProductPage() {
             <span>Bulk Import (CSV)</span>
           </Link>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-right shadow-2xs">
+          <button
+            type="button"
+            onClick={() => handleSave(false)}
+            disabled={isSaving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>{isSaving ? "Saving..." : "Save Product"}</span>
+          </button>
+
+          <div className="hidden sm:block rounded-xl border border-slate-200 bg-white px-3 py-2 text-right shadow-2xs">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">
               Org Default HS Code
             </span>
@@ -662,9 +672,9 @@ export default function CreateProductPage() {
         </select>
       </div>
 
-      {/* Sticky Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md px-4 py-3 sm:px-8 shadow-md">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
+      {/* Bottom Action Bar (In-flow + responsive for mobile) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <Link
             href="/products"
             className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition shadow-2xs"
@@ -672,12 +682,12 @@ export default function CreateProductPage() {
             Cancel
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => handleSave(true)}
               disabled={isSaving}
-              className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition disabled:opacity-50"
+              className="rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition disabled:opacity-50"
             >
               Save as Draft
             </button>
