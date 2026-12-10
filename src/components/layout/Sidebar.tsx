@@ -380,7 +380,16 @@ export function Sidebar({
                 }
               }
 
-              if (isFbrInvoicingOnly && (item.href === "/branches" || item.href === "/audit-logs")) {
+              if (isFbrInvoicingOnly && item.href === "/audit-logs") {
+                return false;
+              }
+              if (
+                isFbrInvoicingOnly &&
+                item.href === "/branches" &&
+                !activeCompany?.canCreateBranches &&
+                userRole !== "SUPER_ADMIN" &&
+                userRole !== "ADMIN"
+              ) {
                 return false;
               }
 

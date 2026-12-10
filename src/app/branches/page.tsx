@@ -44,7 +44,6 @@ export default function BranchesManagementPage() {
   const isSuperAdmin = user?.role === "SUPER_ADMIN" || user?.role === "ADMIN";
   const isPosCompany =
     activeCompany?.packageType !== "ACCOUNTING_ONLY" &&
-    activeCompany?.packageType !== "FBR_INVOICING_ONLY" &&
     activeCompany?.integrationType !== "DIGITAL_INVOICING" &&
     (activeCompany as any)?.fbrIntegrationType !== "DIGITAL_INVOICING" &&
     (activeCompany?.integrationType === "TIER1_POS" ||

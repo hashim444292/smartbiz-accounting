@@ -10,7 +10,7 @@ function isPlatformAdminRole(role?: string | null): boolean {
 
 function isPosEnabledBusiness(biz: any): boolean {
   if (!biz) return false;
-  if (biz.packageType === "ACCOUNTING_ONLY" || biz.packageType === "FBR_INVOICING_ONLY") return false;
+  if (biz.packageType === "ACCOUNTING_ONLY") return false;
   if (biz.integrationType === "DIGITAL_INVOICING" || biz.fbrIntegrationType === "DIGITAL_INVOICING") return false;
   return (
     biz.integrationType === "TIER1_POS" ||
