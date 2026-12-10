@@ -2500,12 +2500,13 @@ export async function executeTransmitFbrCreditNote(
 }
 
 // ── GET FBR COMPLIANCE OVERVIEW ─────────────────────────────────────────────
-export async function getFbrComplianceOverview(businessId: string) {
+export async function getFbrComplianceOverview(businessId: string, branchId?: string | null) {
   let sales: any[] = [];
   try {
     sales = await prisma.sale.findMany({
       where: {
         businessId,
+        ...(branchId ? { branchId } : {}),
         OR: [
           { fbrStatus: null },
           { fbrStatus: { in: ["PENDING", "SUCCESS", "FAILED"] } },
@@ -2515,7 +2516,10 @@ export async function getFbrComplianceOverview(businessId: string) {
     });
   } catch {
     sales = fallbackStore.sales.filter(
-      (s) => s.businessId === businessId && s.fbrStatus !== "NOT_APPLICABLE"
+      (s) =>
+        s.businessId === businessId &&
+        (!branchId || s.branchId === branchId) &&
+        s.fbrStatus !== "NOT_APPLICABLE"
     );
   }
 

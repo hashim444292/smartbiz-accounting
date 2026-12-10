@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const { branchId: activeBranchId, isLockedToBranch } = await getActiveBranchId(req);
     const { searchParams } = new URL(req.url);
 
-    const fbrOverview = await getFbrComplianceOverview(businessId);
+    const fbrOverview = await getFbrComplianceOverview(businessId, activeBranchId);
 
     // Retrieve general accounting metrics
     let allSales: any[] = [];
