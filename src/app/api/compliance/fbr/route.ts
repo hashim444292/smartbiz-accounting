@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActiveBusinessId } from "@/lib/businessHelper";
+import { getActiveBusinessId, getActiveBranchId } from "@/lib/businessHelper";
 import {
   getFbrComplianceOverview,
   createFbrPosInvoice,
@@ -23,11 +23,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const businessId = await getActiveBusinessId(req);
-    const session = await getSession();
+    const { branchId: activeBranchId } = await getActiveBranchId(req);
+    const session = await getSession(req);
     const canManageFbr = session?.role === "SUPER_ADMIN" || session?.role === "ADMIN" || session?.role === "OWNER_ADMIN";
 
     const [overview, config] = await Promise.all([
-      getFbrComplianceOverview(businessId),
+      getFbrComplianceOverview(businessId, activeBranchId),
       getFbrConfig(businessId),
     ]);
 
