@@ -1027,20 +1027,18 @@ export async function deleteSale(
       }
     }
 
-    // 2. Revert inventory stock if deducted
-    for (const item of sale.items) {
-      const movements = await tx.inventoryTransaction.findMany({
-        where: { businessId, referenceId: sale.id },
-      });
-      for (const m of movements) {
-        const product = await tx.product.findUnique({ where: { id: m.productId } });
-        if (product) {
-          const qty = toDecimal(m.quantity).abs();
-          await tx.product.update({
-            where: { id: m.productId },
-            data: { currentStock: { increment: qty.toNumber() } },
-          });
-        }
+    // 2. Revert inventory stock if deducted (iterate movements once per sale)
+    const movements = await tx.inventoryTransaction.findMany({
+      where: { businessId, referenceId: sale.id },
+    });
+    for (const m of movements) {
+      const product = await tx.product.findUnique({ where: { id: m.productId } });
+      if (product) {
+        const qty = toDecimal(m.quantity).abs();
+        await tx.product.update({
+          where: { id: m.productId },
+          data: { currentStock: { increment: qty.toNumber() } },
+        });
       }
     }
 

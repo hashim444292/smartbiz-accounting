@@ -451,6 +451,35 @@ export default function CreatePurchasePage() {
     if (!newProdName.trim()) return;
     setIsAddingProduct(true);
     try {
+      const cleanName = newProdName.trim();
+      const existingMatch = products.find(
+        (p) => (p.name || "").trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      if (existingMatch) {
+        const existingCost = Number(existingMatch.purchasePrice || existingMatch.averageCost || 0);
+        const existingSell = Number(existingMatch.sellingPrice || existingMatch.retailPrice || 0);
+        setItems((prev) => [
+          ...prev,
+          {
+            productId: existingMatch.id,
+            productName: existingMatch.name,
+            quantity: 1,
+            unitCost: existingCost,
+            previousCost: existingCost,
+            currentStock: Number(existingMatch.currentStock || 0),
+            previousSellingPrice: existingSell,
+            newSellingPrice: existingSell,
+            updateCatalogPrice: false,
+            lineTotal: existingCost,
+            uom: String(existingMatch.uom || existingMatch.unit || "PCS").toUpperCase(),
+          },
+        ]);
+        setShowAddProductModal(false);
+        setNewProdName("");
+        setNewProdSku("");
+        return;
+      }
+
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
       const cost = parseFloat(newProdCost) || 0;

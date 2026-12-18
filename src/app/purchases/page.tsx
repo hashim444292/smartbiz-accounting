@@ -22,6 +22,7 @@ import {
   RefreshCw,
   BookOpen,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { TableRowsSkeleton } from "@/components/ui/loader";
 import { Modal } from "@/components/ui/modal";
@@ -912,6 +913,34 @@ export default function PurchasesPage() {
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
+                        {Number(p.paidAmount || 0) <= 0 &&
+                          p.paymentStatus === "UNPAID" &&
+                          !p.isAllReturned &&
+                          Number(p.totalReturnedAmount || 0) === 0 && (
+                            <button
+                              onClick={async () => {
+                                if (!confirm(`Delete unpaid Purchase Bill #${p.purchaseNumber}? This will revert its stock and supplier payable.`)) return;
+                                try {
+                                  const headers: Record<string, string> = {};
+                                  if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+                                  const res = await fetch(`/api/purchases/${p.id}`, { method: "DELETE", headers });
+                                  const data = await res.json();
+                                  if (data.success) {
+                                    invalidateCache();
+                                    fetchPurchases();
+                                  } else {
+                                    alert(data.error || "Failed to delete purchase bill");
+                                  }
+                                } catch (err: any) {
+                                  alert(err.message || "Network error");
+                                }
+                              }}
+                              className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/60 transition-colors"
+                              title="Delete Unpaid Purchase Bill & Revert Stock"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                       </div>
                     </td>
                   </tr>

@@ -5,6 +5,7 @@ import { fallbackStore, storeUpdatePurchase } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { createSafeAuditLog } from "@/lib/auditHelper";
 import { enrichPurchase } from "@/services/purchaseService";
+import { Decimal, toDecimal } from "@/lib/decimal";
 
 export const dynamic = "force-dynamic";
 
@@ -128,5 +129,150 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     }
 
     return NextResponse.json({ success: true, data: updated, fallback: true });
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const session = await getSession(req);
+    const allowedRoles = ["SUPER_ADMIN", "ADMIN", "OWNER_ADMIN", "ACCOUNTANT"];
+    if (!session?.userId || !allowedRoles.includes(session.role)) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden. Insufficient permissions to delete purchase bills." },
+        { status: 403 }
+      );
+    }
+
+    const businessId = await getActiveBusinessId(req);
+    const { id } = params;
+
+    if (process.env.DATABASE_URL) {
+      try {
+        const existing = await prisma.purchase.findFirst({
+          where: { id, businessId },
+          include: { items: true },
+        });
+        if (!existing) {
+          return NextResponse.json({ success: false, error: "Purchase bill not found" }, { status: 404 });
+        }
+
+        if (Number(existing.paidAmount || 0) > 0 || existing.paymentStatus === "PAID") {
+          return NextResponse.json(
+            { success: false, error: "Paid or partially paid purchase bills cannot be deleted. Use Purchase Return instead." },
+            { status: 400 }
+          );
+        }
+
+        const returnTxCount = await prisma.inventoryTransaction.count({
+          where: { businessId, referenceId: id, type: "PURCHASE_RETURN" },
+        });
+        if (returnTxCount > 0) {
+          return NextResponse.json(
+            { success: false, error: "Cannot delete a purchase bill that already has returned items." },
+            { status: 400 }
+          );
+        }
+
+        await prisma.$transaction(async (tx) => {
+          // 1. Revert supplier payable balance
+          const remaining = toDecimal(existing.remainingAmount);
+          if (existing.supplierId && remaining.gt(0)) {
+            const supplier = await tx.supplier.findUnique({ where: { id: existing.supplierId } });
+            if (supplier) {
+              const newBal = Decimal.max(0, toDecimal(supplier.currentBalance).sub(remaining));
+              await tx.supplier.update({
+                where: { id: existing.supplierId },
+                data: { currentBalance: newBal.toNumber() },
+              });
+            }
+          }
+
+          // 2. Revert inward stock added by this purchase
+          for (const item of existing.items) {
+            if (!item.productId) continue;
+            const prod = await tx.product.findUnique({ where: { id: item.productId } });
+            if (prod) {
+              const nextStock = Decimal.max(0, toDecimal(prod.currentStock).sub(toDecimal(item.quantity)));
+              await tx.product.update({
+                where: { id: item.productId },
+                data: { currentStock: nextStock.toNumber() },
+              });
+            }
+          }
+
+          // 3. Remove linked inventory transactions and journal entries
+          await tx.inventoryTransaction.deleteMany({
+            where: { businessId, referenceId: id },
+          });
+          const jes = await tx.journalEntry.findMany({
+            where: { businessId, referenceId: id },
+            select: { id: true },
+          });
+          if (jes.length > 0) {
+            await tx.journalLine.deleteMany({ where: { journalEntryId: { in: jes.map((j) => j.id) } } });
+            await tx.journalEntry.deleteMany({ where: { id: { in: jes.map((j) => j.id) } } });
+          }
+
+          // 4. Delete purchase items & purchase
+          await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
+          await tx.purchase.delete({ where: { id } });
+
+          await createSafeAuditLog(tx, {
+            businessId,
+            userId: session.userId,
+            userName: session.name || "Admin",
+            userEmail: session.email || "",
+            branchId: existing.branchId,
+            action: "DELETE_PURCHASE",
+            entity: "Purchase",
+            entityId: id,
+            details: `Deleted unpaid Purchase Bill #${existing.purchaseNumber} and reverted inward stock & supplier balance`,
+          });
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Unpaid Purchase Bill #${existing.purchaseNumber} deleted and stock reverted.`,
+        });
+      } catch (dbErr: any) {
+        if (!dbErr.message?.includes("Can't reach database server") && dbErr.code !== "P1001") {
+          return NextResponse.json({ success: false, error: dbErr.message || "Failed to delete purchase" }, { status: 400 });
+        }
+      }
+    }
+
+    // FallbackStore delete for unpaid purchase
+    const idx = fallbackStore.purchases.findIndex((p) => p.id === id && p.businessId === businessId);
+    if (idx === -1) {
+      return NextResponse.json({ success: false, error: "Purchase bill not found" }, { status: 404 });
+    }
+    const fbPurchase = fallbackStore.purchases[idx];
+    if (Number(fbPurchase.paidAmount || 0) > 0 || fbPurchase.paymentStatus === "PAID") {
+      return NextResponse.json(
+        { success: false, error: "Paid or partially paid purchase bills cannot be deleted." },
+        { status: 400 }
+      );
+    }
+
+    if (fbPurchase.supplierId && Number(fbPurchase.remainingAmount || 0) > 0) {
+      const sup = fallbackStore.suppliers.find((s) => s.id === fbPurchase.supplierId);
+      if (sup) sup.currentBalance = Math.max(0, Number(sup.currentBalance || 0) - Number(fbPurchase.remainingAmount || 0));
+    }
+    for (const item of fbPurchase.items || []) {
+      const prod = fallbackStore.products.find((p) => p.id === item.productId);
+      if (prod) prod.currentStock = Math.max(0, Number(prod.currentStock || 0) - Number(item.quantity || 0));
+    }
+    fallbackStore.purchases.splice(idx, 1);
+
+    return NextResponse.json({
+      success: true,
+      message: `Unpaid Purchase Bill #${fbPurchase.purchaseNumber} deleted and stock reverted.`,
+      fallback: true,
+    });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message || "Failed to delete purchase" }, { status: 500 });
   }
 }
