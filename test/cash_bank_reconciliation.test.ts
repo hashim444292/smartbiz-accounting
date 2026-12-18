@@ -117,4 +117,31 @@ describe("Cash & Bank Auto-Reconciliation Engine", () => {
     expect(result.netMovement).toBe(-680550);
     expect(result.closingTotal).toBe(result.openingTotal + result.netMovement);
   });
+
+  it("should remain 100% idempotent on repeated reconciliations when no opening journal exists", async () => {
+    const { fallbackStore } = await import("@/lib/fallbackStore");
+    const bizId = "biz-idempotent-test";
+    fallbackStore.cashBankAccounts.push({
+      id: "cb-idem-1",
+      businessId: bizId,
+      name: "Cash Drawer",
+      type: "CASH",
+      balance: 500000,
+    });
+    fallbackStore.payments.push({
+      id: "pay-idem-1",
+      businessId: bizId,
+      type: "RECEIPT",
+      amount: 562500,
+      accountId: "cb-idem-1",
+    });
+
+    const summary1 = storeReconcileCashBankBalances(bizId);
+    const summary2 = storeReconcileCashBankBalances(bizId);
+    const summary3 = storeReconcileCashBankBalances(bizId);
+
+    expect(summary1.closingCash).toBe(562500);
+    expect(summary2.closingCash).toBe(562500);
+    expect(summary3.closingCash).toBe(562500);
+  });
 });

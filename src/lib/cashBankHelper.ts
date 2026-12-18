@@ -36,7 +36,8 @@ export function calculateCashBankSummary(
   accounts: any[] = [],
   payments: any[] = [],
   openingJournal: any = null,
-  expenses: any[] = []
+  expenses: any[] = [],
+  options?: { strictOpeningFromJournal?: boolean }
 ): CashBankReconciliationResult {
   let openingCash = 0;
   let openingBank = 0;
@@ -54,10 +55,12 @@ export function calculateCashBankSummary(
     }
   }
 
-  // Fallback to account balances if no opening journal entry exists
+  // Fallback to explicit openingBalance (or balance only when explicitly allowed for standalone unit calculations)
   if (openingCash === 0 && openingBank === 0) {
     accounts.forEach((a) => {
-      const bal = Number(a.openingBalance ?? a.balance ?? 0);
+      const bal = options?.strictOpeningFromJournal
+        ? Number(a.openingBalance ?? 0)
+        : Number(a.openingBalance ?? a.balance ?? 0);
       if (a.type === "BANK") openingBank += bal;
       else openingCash += bal;
     });
@@ -243,7 +246,9 @@ export async function reconcileCashBankBalances(
       }),
     ]);
 
-    const summary = calculateCashBankSummary(accounts, payments, openingJournal, expenses);
+    const summary = calculateCashBankSummary(accounts, payments, openingJournal, expenses, {
+      strictOpeningFromJournal: true,
+    });
 
     // Synchronize CashBankAccount balances in PostgreSQL
     for (const acc of summary.accounts) {
@@ -292,7 +297,9 @@ export function storeReconcileCashBankBalances(businessId: string): CashBankReco
   );
   const expenses = fallbackStore.expenses.filter((e) => e.businessId === businessId);
 
-  const summary = calculateCashBankSummary(accounts, payments, openingJournal, expenses);
+  const summary = calculateCashBankSummary(accounts, payments, openingJournal, expenses, {
+    strictOpeningFromJournal: true,
+  });
 
   // Update fallbackStore accounts
   summary.accounts.forEach((acc) => {
