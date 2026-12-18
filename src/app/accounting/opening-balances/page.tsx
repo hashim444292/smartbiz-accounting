@@ -81,6 +81,7 @@ export default function OpeningBalancesPage() {
   // Form State
   const [asOfDate, setAsOfDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [capitalAmount, setCapitalAmount] = useState<number>(0);
+  const [capitalManuallyEdited, setCapitalManuallyEdited] = useState<boolean>(false);
   const [capitalDrawings, setCapitalDrawings] = useState<number>(0);
   const [capitalNotes, setCapitalNotes] = useState<string>("Initial Business Capital Setup");
 
@@ -187,8 +188,19 @@ export default function OpeningBalancesPage() {
     };
   }, [cashBankList, inventoryList, customersList, suppliersList, capitalAmount]);
 
+  // Auto-keep Capital balanced with Assets - Liabilities unless manually overridden
+  useEffect(() => {
+    if (!loading && !capitalManuallyEdited) {
+      const requiredCapital = Math.max(0, Math.round((totals.totalAssets - totals.totalLiabilities) * 100) / 100);
+      if (Math.abs(requiredCapital - Number(capitalAmount || 0)) > 0.01) {
+        setCapitalAmount(requiredCapital);
+      }
+    }
+  }, [loading, capitalManuallyEdited, totals.totalAssets, totals.totalLiabilities, capitalAmount]);
+
   // Auto-Balance Action
   const handleAutoBalanceCapital = () => {
+    setCapitalManuallyEdited(false);
     const requiredCapital = Math.max(0, totals.totalAssets - totals.totalLiabilities);
     setCapitalAmount(requiredCapital);
     setSuccessMessage(
@@ -628,7 +640,10 @@ export default function OpeningBalancesPage() {
                 min="0"
                 step="any"
                 value={capitalAmount}
-                onChange={(e) => setCapitalAmount(Number(e.target.value) || 0)}
+                onChange={(e) => {
+                  setCapitalManuallyEdited(true);
+                  setCapitalAmount(Number(e.target.value) || 0);
+                }}
                 placeholder="e.g. 500000"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />

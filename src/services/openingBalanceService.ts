@@ -403,9 +403,11 @@ export async function saveOpeningBalances(
   if (process.env.DATABASE_URL) {
     try {
       return await prisma.$transaction(async (tx) => {
-        // A. Upsert Cash & Bank accounts
+        // A. Upsert Cash & Bank accounts (and remove/zero any deleted accounts)
+        const keptCashBankIds: string[] = [];
         for (const cb of input.cashBank || []) {
           if (cb.id && !cb.id.startsWith("cash-") && !cb.id.startsWith("bank-")) {
+            keptCashBankIds.push(cb.id);
             // Compute subsequent operational payments for this account to preserve live balance
             const accPayments = await tx.payment.findMany({
               where: {
@@ -433,10 +435,11 @@ export async function saveOpeningBalances(
                 type: cb.type,
                 accountNumber: cb.accountNumber || null,
                 bankName: cb.bankName || null,
+                isActive: true,
               },
             });
           } else {
-            await tx.cashBankAccount.create({
+            const createdCb = await tx.cashBankAccount.create({
               data: {
                 businessId,
                 name: cb.name,
@@ -447,6 +450,28 @@ export async function saveOpeningBalances(
                 isActive: true,
               },
             });
+            keptCashBankIds.push(createdCb.id);
+          }
+        }
+
+        // Remove or zero out Cash & Bank accounts that were deleted by the user in Opening Balances
+        const removedCashBankAccounts = await tx.cashBankAccount.findMany({
+          where: {
+            businessId,
+            ...(keptCashBankIds.length > 0 ? { id: { notIn: keptCashBankIds } } : {}),
+          },
+        });
+        for (const rem of removedCashBankAccounts) {
+          const linkedPayments = await tx.payment.count({
+            where: { businessId, OR: [{ accountId: rem.id }, { targetAccountId: rem.id }] },
+          });
+          if (linkedPayments === 0) {
+            await tx.cashBankAccount.delete({ where: { id: rem.id } }).catch(() => null);
+          } else {
+            await tx.cashBankAccount.update({
+              where: { id: rem.id },
+              data: { balance: 0, isActive: false },
+            }).catch(() => null);
           }
         }
 
@@ -856,7 +881,8 @@ export async function saveOpeningBalances(
     }
   }
 
-  // Update fallback cash & bank accounts
+  // Update fallback cash & bank accounts (and remove deleted ones)
+  const keptFallbackCbIds = new Set<string>();
   for (const cb of input.cashBank || []) {
     const existing = fallbackStore.cashBankAccounts.find(
       (a) => a.id === cb.id || (a.businessId === businessId && a.name.toLowerCase() === cb.name.toLowerCase())
@@ -865,9 +891,11 @@ export async function saveOpeningBalances(
       existing.balance = cb.balance;
       existing.name = cb.name;
       existing.type = cb.type;
+      keptFallbackCbIds.add(existing.id);
     } else {
+      const newId = cb.id || `cb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       fallbackStore.cashBankAccounts.push({
-        id: cb.id || `cb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newId,
         businessId,
         name: cb.name,
         type: cb.type,
@@ -876,8 +904,12 @@ export async function saveOpeningBalances(
         balance: cb.balance,
         isActive: true,
       } as any);
+      keptFallbackCbIds.add(newId);
     }
   }
+  fallbackStore.cashBankAccounts = fallbackStore.cashBankAccounts.filter(
+    (a) => a.businessId !== businessId || keptFallbackCbIds.has(a.id)
+  );
 
   // Update fallback products
   for (const item of input.inventory || []) {
