@@ -623,10 +623,12 @@ export default function CreatePurchasePage() {
           return;
         }
         if (imeiEnabled) {
-          const parsedImeis = (it.imeiText || "").split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+          const combinedRaw = [it.imeiText || "", purchaseScanInputs[i] || ""].filter(Boolean).join("\n");
+          const parsedImeis = combinedRaw.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
           if (parsedImeis.length !== Number(it.quantity)) {
             setError(`Item #${i + 1} (${it.productName}): ${parsedImeis.length} IMEI(s) entered, but quantity is ${it.quantity}. IMEI is mandatory for every unit.`);
             setSubmitting(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
             return;
           }
         }
@@ -639,7 +641,7 @@ export default function CreatePurchasePage() {
         date: new Date(date),
         supplierId,
         supplierName,
-        items: items.map((it) => ({
+        items: items.map((it, idx) => ({
           productId: it.productId,
           productName: it.productName,
           quantity: Number(it.quantity),
@@ -647,8 +649,13 @@ export default function CreatePurchasePage() {
           previousCost: it.previousCost,
           newSellingPrice: it.newSellingPrice,
           updateCatalogPrice: it.updateCatalogPrice,
-          imeis: imeiEnabled && it.imeiText
-            ? it.imeiText.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean)
+          imeis: imeiEnabled
+            ? [it.imeiText || "", purchaseScanInputs[idx] || ""]
+                .filter(Boolean)
+                .join("\n")
+                .split(/[\n,\s;]+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
             : [],
         })),
         paidAmount,
@@ -1247,34 +1254,66 @@ export default function CreatePurchasePage() {
                             data-imei-scanner="true"
                             value={purchaseScanInputs[idx] || ""}
                             onChange={(e) => setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: e.target.value })}
+                            onBlur={() => {
+                              const code = (purchaseScanInputs[idx] || "").trim();
+                              if (!code) return;
+                              const parts = code.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                              const existing = (item.imeiText || "").split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                              const merged = [...existing];
+                              for (const p of parts) {
+                                if (!merged.some((x) => x.toLowerCase() === p.toLowerCase())) merged.push(p);
+                              }
+                              const next = [...items];
+                              const currentQty = Number(next[idx].quantity || 0);
+                              const nextQty = currentQty < merged.length ? merged.length : currentQty;
+                              next[idx] = { ...next[idx], imeiText: merged.join("\n"), quantity: nextQty, lineTotal: nextQty * Number(next[idx].unitCost || 0) };
+                              setItems(next);
+                              setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: "" });
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === "Enter" || e.key === "Tab") {
                                 const code = (purchaseScanInputs[idx] || "").trim();
                                 if (!code) return;
                                 e.preventDefault();
-                                const existing = (item.imeiText || "")
-                                  .split(/[\n,\s;]+/)
-                                  .map((s) => s.trim())
-                                  .filter(Boolean);
-                                if (!existing.some((x) => x.toLowerCase() === code.toLowerCase())) {
-                                  const updatedList = [...existing, code];
-                                  const next = [...items];
-                                  const currentQty = Number(next[idx].quantity || 0);
-                                  const nextQty = currentQty < updatedList.length ? updatedList.length : currentQty;
-                                  next[idx] = {
-                                    ...next[idx],
-                                    imeiText: updatedList.join("\n"),
-                                    quantity: nextQty,
-                                    lineTotal: nextQty * Number(next[idx].unitCost || 0),
-                                  };
-                                  setItems(next);
+                                const parts = code.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                                const existing = (item.imeiText || "").split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                                const merged = [...existing];
+                                for (const p of parts) {
+                                  if (!merged.some((x) => x.toLowerCase() === p.toLowerCase())) merged.push(p);
                                 }
+                                const next = [...items];
+                                const currentQty = Number(next[idx].quantity || 0);
+                                const nextQty = currentQty < merged.length ? merged.length : currentQty;
+                                next[idx] = { ...next[idx], imeiText: merged.join("\n"), quantity: nextQty, lineTotal: nextQty * Number(next[idx].unitCost || 0) };
+                                setItems(next);
                                 setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: "" });
                               }
                             }}
-                            placeholder="🔫 Scan IMEI barcode with Symbol / USB scanner (auto-adds & updates Qty)..."
+                            placeholder="🔫 Scan or type IMEI barcode (auto-adds & updates Qty)..."
                             className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
                           />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const code = (purchaseScanInputs[idx] || "").trim();
+                              if (!code) return;
+                              const parts = code.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                              const existing = (item.imeiText || "").split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+                              const merged = [...existing];
+                              for (const p of parts) {
+                                if (!merged.some((x) => x.toLowerCase() === p.toLowerCase())) merged.push(p);
+                              }
+                              const next = [...items];
+                              const currentQty = Number(next[idx].quantity || 0);
+                              const nextQty = currentQty < merged.length ? merged.length : currentQty;
+                              next[idx] = { ...next[idx], imeiText: merged.join("\n"), quantity: nextQty, lineTotal: nextQty * Number(next[idx].unitCost || 0) };
+                              setItems(next);
+                              setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: "" });
+                            }}
+                            className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition"
+                          >
+                            + Add
+                          </button>
                         </div>
                         <textarea
                           rows={2}
@@ -1637,7 +1676,13 @@ export default function CreatePurchasePage() {
               </div>
             </CardContent>
 
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              {error && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-700 flex items-center gap-2 dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-300">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <Button
                 type="submit"
                 variant="primary"
