@@ -48,16 +48,22 @@ export function parseImeiInput(raw: string | string[] | undefined | null): strin
 export async function isImeiTrackingEnabled(businessId: string): Promise<boolean> {
   if (!businessId) return false;
   try {
-    const settings = await prisma.appSetting.findMany({
-      where: {
-        businessId,
-        key: { in: [ENABLE_IMEI_KEY, "fbr_integration_type", "fbr_pos_id", "software_package_type"] },
-      },
-    });
+    const [settings, biz] = await Promise.all([
+      prisma.appSetting.findMany({
+        where: {
+          businessId,
+          key: { in: [ENABLE_IMEI_KEY, "fbr_integration_type", "fbr_pos_id", "software_package_type"] },
+        },
+      }),
+      prisma.business.findUnique({
+        where: { id: businessId },
+        select: { packageType: true },
+      }),
+    ]);
     const sMap: Record<string, string> = {};
     for (const s of settings) sMap[s.key] = s.value;
 
-    const pkgType = sMap["software_package_type"] || "";
+    const pkgType = sMap["software_package_type"] || (biz as any)?.packageType || "";
     const intType = sMap["fbr_integration_type"] || (sMap["fbr_pos_id"] ? "TIER1_POS" : "DIGITAL_INVOICING");
     const isDi = pkgType !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
     if (isDi) return false;

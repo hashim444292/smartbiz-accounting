@@ -36,15 +36,21 @@ export async function GET(req: NextRequest) {
 
 async function isDigitalInvoicingBusiness(businessId: string): Promise<boolean> {
   try {
-    const settings = await prisma.appSetting.findMany({
-      where: {
-        businessId,
-        key: { in: ["fbr_integration_type", "fbr_pos_id", "software_package_type"] },
-      },
-    });
+    const [settings, biz] = await Promise.all([
+      prisma.appSetting.findMany({
+        where: {
+          businessId,
+          key: { in: ["fbr_integration_type", "fbr_pos_id", "software_package_type"] },
+        },
+      }),
+      prisma.business.findUnique({
+        where: { id: businessId },
+        select: { packageType: true },
+      }),
+    ]);
     const sMap: Record<string, string> = {};
     for (const s of settings) sMap[s.key] = s.value;
-    const pkgType = sMap["software_package_type"] || "";
+    const pkgType = sMap["software_package_type"] || (biz as any)?.packageType || "";
     if (pkgType === "ACCOUNTING_ONLY") return false;
     const intType =
       sMap["fbr_integration_type"] ||
