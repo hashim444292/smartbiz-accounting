@@ -52,7 +52,8 @@ interface PurchaseItem {
 export default function CreatePurchasePage() {
   const router = useRouter();
   const { user, activeCompany, branches, selectedBranch, activeBranchId, isBranchLocked } = useAuth();
-  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
+  const [imeiApiEnabled, setImeiApiEnabled] = useState<boolean | null>(null);
+  const imeiEnabled = imeiApiEnabled ?? Boolean(activeCompany?.enableImeiTracking);
   const [purchaseScanInputs, setPurchaseScanInputs] = useState<Record<number, string>>({});
 
   useBarcodeScanner({
@@ -91,6 +92,17 @@ export default function CreatePurchasePage() {
     const bId = isBranchLocked ? (user?.branchId || "") : (selectedBranch?.id || activeBranchId || (branches[0]?.id || ""));
     setPurchaseBranchId(bId);
   }, [isBranchLocked, user?.branchId, selectedBranch?.id, activeBranchId, branches]);
+
+  useEffect(() => {
+    const headers: Record<string, string> = {};
+    if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+    fetch("/api/imei?status=IN_STOCK", { headers, cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success) setImeiApiEnabled(Boolean(json.enabled));
+      })
+      .catch(() => {});
+  }, [activeCompany?.id]);
 
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);

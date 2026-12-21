@@ -47,7 +47,7 @@ const AVAILABLE_MODULES = [
 
 export default function CompaniesManagementPage() {
   const router = useRouter();
-  const { user, activeCompany, switchCompany, inspectCompany } = useAuth();
+  const { user, activeCompany, switchCompany, inspectCompany, refreshSession } = useAuth();
   const { language, t } = useLanguage();
   const [companies, setCompanies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -371,7 +371,7 @@ export default function CompaniesManagementPage() {
       if (data.success) {
         setEditModalOpen(false);
         setSelectedCompany(null);
-        await Promise.all([fetchCompanies(), fetchBillingData()]);
+        await Promise.all([fetchCompanies(), fetchBillingData(), refreshSession()]);
       } else {
         setFormError(data.error || "Failed to update company");
       }

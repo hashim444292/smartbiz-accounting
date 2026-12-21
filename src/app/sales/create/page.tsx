@@ -274,6 +274,7 @@ export default function CreateSalePage() {
 
   // Search & Typeahead State
   const [inStockImeis, setInStockImeis] = useState<any[]>([]);
+  const [imeiApiEnabled, setImeiApiEnabled] = useState<boolean | null>(null);
   const [imeiScanInput, setImeiScanInput] = useState<Record<number, string>>({});
   const [globalImeiInput, setGlobalImeiInput] = useState<string>("");
   const [scanFeedback, setScanFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -405,15 +406,16 @@ export default function CreateSalePage() {
         const custList: CustomerOption[] = custJson.data || [];
         setCustomers(custList);
 
-        if (activeCompany?.enableImeiTracking) {
-          smartFetch("/api/imei?status=IN_STOCK", { headers, ttlMs: 0, skipCache: true })
-            .then((imeiJson: any) => {
-              if (imeiJson?.success && Array.isArray(imeiJson.data)) {
+        smartFetch("/api/imei?status=IN_STOCK", { headers, ttlMs: 0, skipCache: true })
+          .then((imeiJson: any) => {
+            if (imeiJson?.success) {
+              setImeiApiEnabled(Boolean(imeiJson.enabled));
+              if (Array.isArray(imeiJson.data)) {
                 setInStockImeis(imeiJson.data);
               }
-            })
-            .catch(() => {});
-        }
+            }
+          })
+          .catch(() => {});
 
         // Pre-fill initial row with unselected product and blank quantity (Task 1 & Task 2)
         const initialItem = recalculateItem(
@@ -683,8 +685,10 @@ export default function CreateSalePage() {
     [inStockImeis, products, recalculateItem, buyerTaxStatus, fbrInvoiceType, orgHsCode]
   );
 
+  const isImeiActive = Boolean((imeiApiEnabled ?? activeCompany?.enableImeiTracking) && fbrInvoiceType !== "DIGITAL_INVOICING");
+
   useBarcodeScanner({
-    enabled: Boolean(activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING"),
+    enabled: isImeiActive,
     onScan: handleGlobalImeiScan,
   });
 
@@ -1346,7 +1350,7 @@ export default function CreateSalePage() {
     }
 
     // 6. Mandatory IMEI count validation for IMEI-enabled mobile shops
-    if (activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING") {
+    if (isImeiActive) {
       items.forEach((it, idx) => {
         const picked = it.selectedImeis || [];
         const qty = Number(it.quantity || 0);
@@ -1440,7 +1444,7 @@ export default function CreateSalePage() {
             discount: it.discountAmount,
             taxRate: it.taxRate,
             hsCode: it.hsCode ? it.hsCode.trim() : (orgHsCode || "5201.0090"),
-            imeis: activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" ? (it.selectedImeis || []) : [],
+            imeis: isImeiActive ? (it.selectedImeis || []) : [],
           })),
           overallDiscount: Number(overallDiscount || 0),
           taxAmount: gstAmount + furtherTaxAmount,
@@ -2139,7 +2143,7 @@ export default function CreateSalePage() {
               </div>
             )}
 
-            {activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" && (
+            {isImeiActive && (
               <div className="px-4 py-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-emerald-200 dark:border-emerald-900/50 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-300">
                   <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -2399,7 +2403,7 @@ export default function CreateSalePage() {
                           {it.hsCode && <span className="font-mono text-blue-600 dark:text-blue-400 font-semibold">HS: {it.hsCode}</span>}
                         </div>
 
-                        {activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" && it.productId && (() => {
+                        {isImeiActive && it.productId && (() => {
                           const productImeis = inStockImeis.filter((r) => r.productId === it.productId);
                           const picked = it.selectedImeis || [];
                           const scanTerm = (imeiScanInput[idx] || "").trim().toLowerCase();
@@ -2436,7 +2440,11 @@ export default function CreateSalePage() {
                                 />
                               </div>
                               <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
-                                {visibleImeis.map((rec) => {
+                                {visibleImeis.length === 0 ? (
+                                  <span className="text-[10px] text-amber-700 dark:text-amber-300 italic">
+                                    No IN_STOCK IMEIs registered for this product yet (add via Purchase Bill).
+                                  </span>
+                                ) : visibleImeis.map((rec) => {
                                   const isSelected = picked.includes(rec.imei);
                                   return (
                                     <button
