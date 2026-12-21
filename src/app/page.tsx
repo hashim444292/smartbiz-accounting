@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDateRange } from "@/context/DateRangeContext";
+import { VipActionIcon, VipActionIconKey } from "@/components/ui/VipActionIcons";
 import {
   TrendingUp,
   ShieldCheck,
@@ -462,6 +463,7 @@ export default function DashboardPage() {
             category: "SALES",
             href: "/sales/create",
             icon: Receipt,
+            vipIcon: "SALE_INVOICE" as VipActionIconKey,
             iconBg: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300",
             badgeBg: "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800",
             badge: t("+ New Sale", "+ نیا بل"),
@@ -474,6 +476,7 @@ export default function DashboardPage() {
             category: "SALES",
             href: "/payments",
             icon: ArrowDownLeft,
+            vipIcon: "CUSTOMER_RECEIPT" as VipActionIconKey,
             iconBg: "bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300",
             badgeBg: "text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800",
             badge: t("Money In", "وصولی +"),
@@ -486,6 +489,7 @@ export default function DashboardPage() {
             category: "SALES",
             href: "/customers",
             icon: Users,
+            vipIcon: "CUSTOMERS_KHATA" as VipActionIconKey,
             iconBg: "bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300",
             badgeBg: "text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800",
             badge: t("Khata", "کسٹمر کھاتہ"),
@@ -499,6 +503,7 @@ export default function DashboardPage() {
             category: "PURCHASES",
             href: "/purchases/create",
             icon: ShoppingBag,
+            vipIcon: "PURCHASE_BILL" as VipActionIconKey,
             iconBg: "bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300",
             badgeBg: "text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800",
             badge: t("+ Purchase", "+ خریداری"),
@@ -511,6 +516,7 @@ export default function DashboardPage() {
             category: "PURCHASES",
             href: "/payments",
             icon: Wallet,
+            vipIcon: "SUPPLIER_PAYMENT" as VipActionIconKey,
             iconBg: "bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300",
             badgeBg: "text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800",
             badge: t("Money Out", "ادائیگی -"),
@@ -523,6 +529,7 @@ export default function DashboardPage() {
             category: "PURCHASES",
             href: "/suppliers",
             icon: Truck,
+            vipIcon: "SUPPLIER_PAYABLES" as VipActionIconKey,
             iconBg: "bg-orange-100 text-orange-700 dark:bg-orange-950/80 dark:text-orange-300",
             badgeBg: "text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-950/60 border-orange-200 dark:border-orange-800",
             badge: t("Payables", "سپلائر کھاتہ"),
@@ -535,6 +542,7 @@ export default function DashboardPage() {
             category: "PURCHASES",
             href: "/expenses",
             icon: Coins,
+            vipIcon: "RECORD_EXPENSE" as VipActionIconKey,
             iconBg: "bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300",
             badgeBg: "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800",
             badge: t("Expense", "خرچہ -"),
@@ -548,6 +556,7 @@ export default function DashboardPage() {
             category: "BANKING",
             href: "/payments?action=deposit",
             icon: Landmark,
+            vipIcon: "BANK_DEPOSIT" as VipActionIconKey,
             iconBg: "bg-teal-100 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300",
             badgeBg: "text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800",
             badge: t("Contra", "بینک ڈپازٹ"),
@@ -560,6 +569,7 @@ export default function DashboardPage() {
             category: "BANKING",
             href: "/accounting",
             icon: BookOpen,
+            vipIcon: "GENERAL_LEDGER" as VipActionIconKey,
             iconBg: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300",
             badgeBg: "text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800",
             badge: t("Ledger", "کھاتہ بک"),
@@ -573,6 +583,7 @@ export default function DashboardPage() {
             category: "STOCK",
             href: "/inventory",
             icon: Boxes,
+            vipIcon: "INVENTORY_STOCK" as VipActionIconKey,
             iconBg: "bg-cyan-100 text-cyan-700 dark:bg-cyan-950/80 dark:text-cyan-300",
             badgeBg: "text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800",
             badge: t("Stock", "اسٹاک لسٹ"),
@@ -585,6 +596,7 @@ export default function DashboardPage() {
             category: "STOCK",
             href: "/products/create",
             icon: Plus,
+            vipIcon: "ADD_PRODUCT" as VipActionIconKey,
             iconBg: "bg-violet-100 text-violet-700 dark:bg-violet-950/80 dark:text-violet-300",
             badgeBg: "text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border-violet-200 dark:border-violet-800",
             badge: t("+ Product", "نیا مال"),
@@ -597,6 +609,7 @@ export default function DashboardPage() {
             category: "STOCK",
             href: "/reports",
             icon: BarChart3,
+            vipIcon: "FINANCIAL_REPORTS" as VipActionIconKey,
             iconBg: "bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300",
             badgeBg: "text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800",
             badge: t("Reports", "رپورٹس"),
@@ -725,10 +738,8 @@ export default function DashboardPage() {
                     href="/sales/create"
                     className="group relative flex flex-col justify-between p-3.5 sm:p-4 rounded-xl border border-emerald-200/80 bg-white hover:bg-emerald-50/50 hover:border-emerald-400 shadow-2xs hover:shadow-md transition-all duration-200 dark:border-emerald-900/60 dark:bg-[#111827] dark:hover:bg-emerald-950/30"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold dark:bg-emerald-950/80 dark:text-emerald-300 group-hover:scale-105 transition-transform">
-                        <Receipt className="h-5 w-5" />
-                      </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <VipActionIcon name="SALE_INVOICE" className="h-12 w-12 sm:h-14 sm:w-14 group-hover:scale-105 transition-transform" />
                       <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
                         {t("+ New Invoice", "+ نیا بل")}
                       </span>
@@ -748,10 +759,8 @@ export default function DashboardPage() {
                     href="/sales/import"
                     className="group relative flex flex-col justify-between p-3.5 sm:p-4 rounded-xl border border-indigo-200/80 bg-white hover:bg-indigo-50/50 hover:border-indigo-400 shadow-2xs hover:shadow-md transition-all duration-200 dark:border-indigo-900/60 dark:bg-[#111827] dark:hover:bg-indigo-950/30"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold dark:bg-indigo-950/80 dark:text-indigo-300 group-hover:scale-105 transition-transform">
-                        <UploadCloud className="h-5 w-5" />
-                      </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <VipActionIcon name="BULK_IMPORT" className="h-12 w-12 sm:h-14 sm:w-14 group-hover:scale-105 transition-transform" />
                       <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800">
                         {t("Bulk Upload", "بلک اپلوڈ")}
                       </span>
@@ -771,10 +780,8 @@ export default function DashboardPage() {
                     href="/compliance/fbr"
                     className="group relative flex flex-col justify-between p-3.5 sm:p-4 rounded-xl border border-purple-200/80 bg-white hover:bg-purple-50/50 hover:border-purple-400 shadow-2xs hover:shadow-md transition-all duration-200 dark:border-purple-900/60 dark:bg-[#111827] dark:hover:bg-purple-950/30"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="h-10 w-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold dark:bg-purple-950/80 dark:text-purple-300 group-hover:scale-105 transition-transform">
-                        <ShieldCheck className="h-5 w-5" />
-                      </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <VipActionIcon name="FBR_HUB" className="h-12 w-12 sm:h-14 sm:w-14 group-hover:scale-105 transition-transform" />
                       <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800">
                         {t("FBR Gateway", "FBR گیٹ وے")}
                       </span>
@@ -794,10 +801,8 @@ export default function DashboardPage() {
                     href="/reports"
                     className="group relative flex flex-col justify-between p-3.5 sm:p-4 rounded-xl border border-blue-200/80 bg-white hover:bg-blue-50/50 hover:border-blue-400 shadow-2xs hover:shadow-md transition-all duration-200 dark:border-blue-900/60 dark:bg-[#111827] dark:hover:bg-blue-950/30"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="h-10 w-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold dark:bg-blue-950/80 dark:text-blue-300 group-hover:scale-105 transition-transform">
-                        <BarChart3 className="h-5 w-5" />
-                      </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <VipActionIcon name="FINANCIAL_REPORTS" className="h-12 w-12 sm:h-14 sm:w-14 group-hover:scale-105 transition-transform" />
                       <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800">
                         {t("Reports", "رپورٹس")}
                       </span>
@@ -814,19 +819,17 @@ export default function DashboardPage() {
                 </>
               ) : (
                 visibleCards.map((card, idx) => {
-                  const IconComp = card.icon;
                   return (
                     <Link
                       key={card.href + card.category + idx}
                       href={card.href}
-                      className={`group relative flex flex-col justify-between p-3 sm:p-3.5 rounded-xl border border-slate-200/90 bg-white shadow-2xs hover:shadow-md transition-all duration-200 dark:border-slate-800 dark:bg-[#111827] ${card.hoverBorder}`}
+                      className={`group relative flex flex-col justify-between p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 bg-white shadow-2xs hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 dark:border-slate-800 dark:bg-[#111827] ${card.hoverBorder}`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div
-                          className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center font-bold group-hover:scale-105 transition-transform ${card.iconBg}`}
-                        >
-                          <IconComp className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                        </div>
+                      <div className="flex items-start justify-between gap-2">
+                        <VipActionIcon
+                          name={card.vipIcon}
+                          className="h-12 w-12 sm:h-13 sm:w-13 group-hover:scale-105 transition-transform drop-shadow-2xs"
+                        />
                         <span
                           className={`text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md border ${card.badgeBg}`}
                         >
