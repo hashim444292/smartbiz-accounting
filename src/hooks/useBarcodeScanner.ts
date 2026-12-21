@@ -16,7 +16,7 @@ interface UseBarcodeScannerOptions {
 export function useBarcodeScanner({
   enabled,
   onScan,
-  minLength = 6,
+  minLength = 4,
   maxIntervalMs = 80,
 }: UseBarcodeScannerOptions) {
   const bufferRef = useRef<string>("");

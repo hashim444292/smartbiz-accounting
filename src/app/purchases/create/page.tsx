@@ -1319,8 +1319,17 @@ export default function CreatePurchasePage() {
                           rows={2}
                           value={item.imeiText || ""}
                           onChange={(e) => {
+                            const val = e.target.value;
+                            const count = val.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean).length;
                             const next = [...items];
-                            next[idx] = { ...next[idx], imeiText: e.target.value };
+                            const curQty = Number(next[idx].quantity || 0);
+                            const nextQty = count > curQty ? count : next[idx].quantity;
+                            next[idx] = {
+                              ...next[idx],
+                              imeiText: val,
+                              quantity: nextQty,
+                              lineTotal: Number(nextQty || 0) * Number(next[idx].unitCost || 0),
+                            };
                             setItems(next);
                           }}
                           placeholder="Scan or paste IMEIs (one per line / comma) — mandatory for every unit"

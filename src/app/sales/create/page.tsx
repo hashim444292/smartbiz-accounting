@@ -2157,7 +2157,16 @@ export default function CreateSalePage() {
                     type="text"
                     data-imei-scanner="true"
                     value={globalImeiInput}
-                    onChange={(e) => setGlobalImeiInput(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const exact = inStockImeis.find((r) => String(r.imei).toLowerCase() === val.trim().toLowerCase());
+                      if (exact && val.trim().length >= 4) {
+                        handleGlobalImeiScan(exact.imei);
+                        setGlobalImeiInput("");
+                        return;
+                      }
+                      setGlobalImeiInput(val);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === "Tab") {
                         if (globalImeiInput.trim()) {
@@ -2419,7 +2428,23 @@ export default function CreateSalePage() {
                                 <input
                                   type="text"
                                   value={imeiScanInput[idx] || ""}
-                                  onChange={(e) => setImeiScanInput({ ...imeiScanInput, [idx]: e.target.value })}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    const exact = productImeis.find((r) => r.imei.toLowerCase() === val.trim().toLowerCase());
+                                    if (exact && !picked.includes(exact.imei) && val.trim().length >= 4) {
+                                      const nextPicked = [...picked, exact.imei];
+                                      const nextItems = [...items];
+                                      const nextQty = Math.max(Number(nextItems[idx].quantity || 0), nextPicked.length);
+                                      nextItems[idx] = recalculateItem(
+                                        { ...nextItems[idx], quantity: nextQty, selectedImeis: nextPicked },
+                                        buyerTaxStatus
+                                      );
+                                      setItems(nextItems);
+                                      setImeiScanInput({ ...imeiScanInput, [idx]: "" });
+                                      return;
+                                    }
+                                    setImeiScanInput({ ...imeiScanInput, [idx]: val });
+                                  }}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === "Tab") {
                                       if (!scanTerm) return;
@@ -2429,7 +2454,11 @@ export default function CreateSalePage() {
                                       if (target && !picked.includes(target.imei)) {
                                         const nextPicked = [...picked, target.imei];
                                         const nextItems = [...items];
-                                        nextItems[idx] = { ...nextItems[idx], selectedImeis: nextPicked };
+                                        const nextQty = Math.max(Number(nextItems[idx].quantity || 0), nextPicked.length);
+                                        nextItems[idx] = recalculateItem(
+                                          { ...nextItems[idx], quantity: nextQty, selectedImeis: nextPicked },
+                                          buyerTaxStatus
+                                        );
                                         setItems(nextItems);
                                         setImeiScanInput({ ...imeiScanInput, [idx]: "" });
                                       }
@@ -2455,7 +2484,13 @@ export default function CreateSalePage() {
                                           ? picked.filter((x) => x !== rec.imei)
                                           : [...picked, rec.imei];
                                         const nextItems = [...items];
-                                        nextItems[idx] = { ...nextItems[idx], selectedImeis: nextPicked };
+                                        const nextQty = isSelected
+                                          ? Number(nextItems[idx].quantity || 0)
+                                          : Math.max(Number(nextItems[idx].quantity || 0), nextPicked.length);
+                                        nextItems[idx] = recalculateItem(
+                                          { ...nextItems[idx], quantity: nextQty, selectedImeis: nextPicked },
+                                          buyerTaxStatus
+                                        );
                                         setItems(nextItems);
                                       }}
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition ${
