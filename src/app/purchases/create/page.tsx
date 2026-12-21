@@ -610,10 +610,10 @@ export default function CreatePurchasePage() {
           setSubmitting(false);
           return;
         }
-        if (imeiEnabled && it.imeiText?.trim()) {
-          const parsedImeis = it.imeiText.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
-          if (parsedImeis.length > 0 && parsedImeis.length !== Number(it.quantity)) {
-            setError(`Item #${i + 1} (${it.productName}): ${parsedImeis.length} IMEI(s) entered, but quantity is ${it.quantity}. Please match IMEI count to quantity.`);
+        if (imeiEnabled) {
+          const parsedImeis = (it.imeiText || "").split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+          if (parsedImeis.length !== Number(it.quantity)) {
+            setError(`Item #${i + 1} (${it.productName}): ${parsedImeis.length} IMEI(s) entered, but quantity is ${it.quantity}. IMEI is mandatory for every unit.`);
             setSubmitting(false);
             return;
           }
@@ -1223,7 +1223,7 @@ export default function CreatePurchasePage() {
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2 dark:border-emerald-900/50 dark:bg-emerald-950/20">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
-                            📱 IMEI / Serial Numbers (Symbol / USB Scanner Ready)
+                            📱 IMEI / Serial Numbers * (Mandatory — {Number(item.quantity || 0)} required)
                           </label>
                           <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
                             {(item.imeiText || "").split(/[\n,\s;]+/).filter((s) => s.trim()).length} / {Number(item.quantity || 0)} IMEIs
@@ -1272,7 +1272,7 @@ export default function CreatePurchasePage() {
                             next[idx] = { ...next[idx], imeiText: e.target.value };
                             setItems(next);
                           }}
-                          placeholder="Or paste IMEIs (one per line / comma) — leave blank for non-IMEI accessories"
+                          placeholder="Scan or paste IMEIs (one per line / comma) — mandatory for every unit"
                           className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
                         />
                       </div>

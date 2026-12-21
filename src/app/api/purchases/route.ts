@@ -88,6 +88,24 @@ export async function POST(req: NextRequest) {
     const createdById = session?.userId || body.createdById || "usr-2";
     const createdByName = session?.name || body.createdByName || "Muhammad Hanif";
 
+    const imeiEnabled = await isImeiTrackingEnabled(businessId);
+    if (imeiEnabled) {
+      for (let i = 0; i < (body.items || []).length; i++) {
+        const it = body.items[i];
+        const qty = Number(it.quantity || 0);
+        const parsed = parseImeiInput(it.imeis || it.imeiText);
+        if (parsed.length !== qty) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) provided, but quantity is ${qty}. IMEI is mandatory.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const purchase = await createAndPostPurchase({
       ...body,
       businessId,
@@ -122,6 +140,23 @@ export async function POST(req: NextRequest) {
     }
     const businessId = await getActiveBusinessId(req);
     const { branchId: activeBranchId, isLockedToBranch } = await getActiveBranchId(req);
+    if (await isImeiTrackingEnabled(businessId)) {
+      for (let i = 0; i < (body.items || []).length; i++) {
+        const it = body.items[i];
+        const qty = Number(it.quantity || 0);
+        const parsed = parseImeiInput(it.imeis || it.imeiText);
+        if (parsed.length !== qty) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) provided, but quantity is ${qty}. IMEI is mandatory.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const effectiveBranchId = isLockedToBranch ? activeBranchId : (body.branchId || activeBranchId || null);
     const branchObj = fallbackStore.branches?.find((b) => b.id === effectiveBranchId);
     const purId = `pur-${Date.now()}`;

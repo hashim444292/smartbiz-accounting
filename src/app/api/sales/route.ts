@@ -202,7 +202,24 @@ export async function POST(req: NextRequest) {
     if (body.bulk === true && Array.isArray(body.invoices)) {
       const results: any[] = [];
       for (const inv of body.invoices) {
-        const sale = await createAndPostSale({
+        if (!body.bulk && body.invoiceType !== "DIGITAL_INVOICING" && (await isImeiTrackingEnabled(businessId))) {
+      for (let i = 0; i < (body.items || []).length; i++) {
+        const it = body.items[i];
+        const qty = Number(it.quantity || 0);
+        const parsed = parseImeiInput(it.imeis || it.selectedImeis);
+        if (parsed.length !== qty) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    const sale = await createAndPostSale({
           ...inv,
           businessId,
           branchId: effectiveBranchId,
@@ -212,6 +229,23 @@ export async function POST(req: NextRequest) {
         results.push(sale);
       }
       return NextResponse.json({ success: true, data: results, count: results.length });
+    }
+
+    if (!body.bulk && body.invoiceType !== "DIGITAL_INVOICING" && (await isImeiTrackingEnabled(businessId))) {
+      for (let i = 0; i < (body.items || []).length; i++) {
+        const it = body.items[i];
+        const qty = Number(it.quantity || 0);
+        const parsed = parseImeiInput(it.imeis || it.selectedImeis);
+        if (parsed.length !== qty) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     const sale = await createAndPostSale({
@@ -345,6 +379,23 @@ export async function POST(req: NextRequest) {
           results.push(fallbackSale);
         }
         return NextResponse.json({ success: true, data: results, count: results.length, fallback: true });
+      }
+
+      if (!body.bulk && body.invoiceType !== "DIGITAL_INVOICING" && (await isImeiTrackingEnabled(businessId))) {
+        for (let i = 0; i < (body.items || []).length; i++) {
+          const it = body.items[i];
+          const qty = Number(it.quantity || 0);
+          const parsed = parseImeiInput(it.imeis || it.selectedImeis);
+          if (parsed.length !== qty) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
       }
 
       const saleId = `sale-${Date.now()}`;

@@ -1345,12 +1345,13 @@ export default function CreateSalePage() {
       errors["dueDate"] = t("Due date cannot be earlier than invoice date", "رقم وصولی کی تاریخ بل کی تاریخ کے بعد ہونی چاہیے");
     }
 
-    // 6. IMEI count validation when IMEIs are selected for a mobile shop
+    // 6. Mandatory IMEI count validation for IMEI-enabled mobile shops
     if (activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING") {
       items.forEach((it, idx) => {
         const picked = it.selectedImeis || [];
-        if (picked.length > 0 && picked.length !== Number(it.quantity || 0)) {
-          errors[`item_${idx}_imei`] = `Item #${idx + 1} (${it.productName}): ${picked.length} IMEI(s) selected, but quantity is ${it.quantity}.`;
+        const qty = Number(it.quantity || 0);
+        if (picked.length !== qty) {
+          errors[`item_${idx}_imei`] = `Item #${idx + 1} (${it.productName}): ${picked.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`;
         }
       });
     }
@@ -2400,7 +2401,6 @@ export default function CreateSalePage() {
 
                         {activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" && it.productId && (() => {
                           const productImeis = inStockImeis.filter((r) => r.productId === it.productId);
-                          if (productImeis.length === 0) return null;
                           const picked = it.selectedImeis || [];
                           const scanTerm = (imeiScanInput[idx] || "").trim().toLowerCase();
                           const visibleImeis = scanTerm
@@ -2410,7 +2410,7 @@ export default function CreateSalePage() {
                             <div className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2 space-y-1.5 dark:border-emerald-900/50 dark:bg-emerald-950/20">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[10px] font-bold text-emerald-900 dark:text-emerald-300">
-                                  📱 Select IMEIs ({picked.length}/{Number(it.quantity || 0)})
+                                  📱 Select IMEIs * ({picked.length}/{Number(it.quantity || 0)} required)
                                 </span>
                                 <input
                                   type="text"
