@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatMoney } from "@/lib/decimal";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -52,6 +53,36 @@ export default function CreatePurchasePage() {
   const router = useRouter();
   const { user, activeCompany, branches, selectedBranch, activeBranchId, isBranchLocked } = useAuth();
   const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
+  const [purchaseScanInputs, setPurchaseScanInputs] = useState<Record<number, string>>({});
+
+  useBarcodeScanner({
+    enabled: imeiEnabled,
+    onScan: (rawCode) => {
+      const code = rawCode.trim();
+      if (!code) return;
+      setItems((prev) => {
+        const targetIdx = [...prev].reverse().findIndex((it) => Boolean(it.productId));
+        const idx = targetIdx !== -1 ? prev.length - 1 - targetIdx : 0;
+        if (!prev[idx]) return prev;
+        const existing = (prev[idx].imeiText || "")
+          .split(/[\n,\s;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (existing.some((x) => x.toLowerCase() === code.toLowerCase())) return prev;
+        const updatedList = [...existing, code];
+        const next = [...prev];
+        const currentQty = Number(next[idx].quantity || 0);
+        const nextQty = currentQty < updatedList.length ? updatedList.length : currentQty;
+        next[idx] = {
+          ...next[idx],
+          imeiText: updatedList.join("\n"),
+          quantity: nextQty,
+          lineTotal: nextQty * Number(next[idx].unitCost || 0),
+        };
+        return next;
+      });
+    },
+  });
   const { t, language } = useLanguage();
   const effectiveBranch = isBranchLocked ? user?.branchId : (selectedBranch?.id || activeBranchId || null);
   const [purchaseBranchId, setPurchaseBranchId] = useState<string>("");
@@ -1189,14 +1220,49 @@ export default function CreatePurchasePage() {
                     </div>
 
                     {imeiEnabled && (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-1.5 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-                        <div className="flex items-center justify-between">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
-                            📱 IMEI / Serial Numbers (Scan or paste one per line / comma)
+                            📱 IMEI / Serial Numbers (Symbol / USB Scanner Ready)
                           </label>
                           <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
                             {(item.imeiText || "").split(/[\n,\s;]+/).filter((s) => s.trim()).length} / {Number(item.quantity || 0)} IMEIs
                           </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            data-imei-scanner="true"
+                            value={purchaseScanInputs[idx] || ""}
+                            onChange={(e) => setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === "Tab") {
+                                const code = (purchaseScanInputs[idx] || "").trim();
+                                if (!code) return;
+                                e.preventDefault();
+                                const existing = (item.imeiText || "")
+                                  .split(/[\n,\s;]+/)
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                if (!existing.some((x) => x.toLowerCase() === code.toLowerCase())) {
+                                  const updatedList = [...existing, code];
+                                  const next = [...items];
+                                  const currentQty = Number(next[idx].quantity || 0);
+                                  const nextQty = currentQty < updatedList.length ? updatedList.length : currentQty;
+                                  next[idx] = {
+                                    ...next[idx],
+                                    imeiText: updatedList.join("\n"),
+                                    quantity: nextQty,
+                                    lineTotal: nextQty * Number(next[idx].unitCost || 0),
+                                  };
+                                  setItems(next);
+                                }
+                                setPurchaseScanInputs({ ...purchaseScanInputs, [idx]: "" });
+                              }
+                            }}
+                            placeholder="🔫 Scan IMEI barcode with Symbol / USB scanner (auto-adds & updates Qty)..."
+                            className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
+                          />
                         </div>
                         <textarea
                           rows={2}
@@ -1206,7 +1272,7 @@ export default function CreatePurchasePage() {
                             next[idx] = { ...next[idx], imeiText: e.target.value };
                             setItems(next);
                           }}
-                          placeholder="Scan or paste IMEIs (e.g. 356789012345671, 356789012345672) — leave blank for non-IMEI accessories"
+                          placeholder="Or paste IMEIs (one per line / comma) — leave blank for non-IMEI accessories"
                           className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
                         />
                       </div>

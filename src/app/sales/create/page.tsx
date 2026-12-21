@@ -7,6 +7,7 @@ import { formatMoney, round2, toDecimal } from "@/lib/decimal";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { BrandPageLoader } from "@/components/ui/loader";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -274,6 +275,8 @@ export default function CreateSalePage() {
   // Search & Typeahead State
   const [inStockImeis, setInStockImeis] = useState<any[]>([]);
   const [imeiScanInput, setImeiScanInput] = useState<Record<number, string>>({});
+  const [globalImeiInput, setGlobalImeiInput] = useState<string>("");
+  const [scanFeedback, setScanFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [activeSearchRow, setActiveSearchRow] = useState<number | null>(null);
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [highlightedProductIndex, setHighlightedProductIndex] = useState<number>(0);
@@ -611,6 +614,79 @@ export default function CreateSalePage() {
     },
     [buyerTaxStatus, orgHsCode, recalculateItem]
   );
+
+  const handleGlobalImeiScan = useCallback(
+    (rawCode: string) => {
+      const code = rawCode.trim();
+      if (!code) return;
+      const rec = inStockImeis.find((r) => String(r.imei).toLowerCase() === code.toLowerCase());
+      if (!rec) {
+        setScanFeedback({ type: "error", text: `IMEI "${code}" not found in IN_STOCK inventory.` });
+        return;
+      }
+
+      const prod = products.find((p) => p.id === rec.productId);
+      setItems((prev) => {
+        const existingIdx = prev.findIndex((it) => it.productId === rec.productId);
+        if (existingIdx !== -1) {
+          const row = prev[existingIdx];
+          const picked = row.selectedImeis || [];
+          if (picked.includes(rec.imei)) {
+            setScanFeedback({ type: "error", text: `IMEI ${rec.imei} is already selected.` });
+            return prev;
+          }
+          const nextPicked = [...picked, rec.imei];
+          const nextQty = Math.max(Number(row.quantity || 0), nextPicked.length);
+          const next = [...prev];
+          next[existingIdx] = recalculateItem(
+            { ...row, quantity: nextQty, selectedImeis: nextPicked },
+            buyerTaxStatus
+          );
+          setScanFeedback({ type: "success", text: `Scanned IMEI ${rec.imei} (${row.productName})` });
+          return next;
+        }
+
+        const emptyIdx = prev.findIndex((it) => !it.productId);
+        const unitPrice = Number(prod?.sellingPrice || 0);
+        const costPrice = Number(prod?.averageCost || prod?.purchasePrice || 0);
+        const prodTaxRate = fbrInvoiceType === "DIGITAL_INVOICING" ? 18 : 0;
+        const newRow = recalculateItem(
+          {
+            productId: rec.productId,
+            productName: prod?.name || rec.productName || "Mobile Phone",
+            sku: prod?.sku || "",
+            hsCode: prod?.hsCode || orgHsCode || "8517.13",
+            uom: prod?.uom || "PCS",
+            quantity: 1,
+            unitPrice,
+            costPrice,
+            discountPercent: 0,
+            discountAmount: 0,
+            taxRate: prodTaxRate,
+            taxAmount: 0,
+            taxableAmount: unitPrice,
+            lineTotal: unitPrice,
+            availableStock: Number(prod?.currentStock || 1),
+            selectedImeis: [rec.imei],
+          },
+          buyerTaxStatus
+        );
+        setScanFeedback({ type: "success", text: `Added ${newRow.productName} with IMEI ${rec.imei}` });
+        if (emptyIdx !== -1) {
+          const next = [...prev];
+          next[emptyIdx] = newRow;
+          return next;
+        }
+        return [...prev, newRow];
+      });
+    },
+    [inStockImeis, products, recalculateItem, buyerTaxStatus, fbrInvoiceType, orgHsCode]
+  );
+
+  useBarcodeScanner({
+    enabled: Boolean(activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING"),
+    onScan: handleGlobalImeiScan,
+  });
 
   // Matching products for Typeahead Search
   const matchingProducts = useMemo(() => {
@@ -2062,6 +2138,47 @@ export default function CreateSalePage() {
               </div>
             )}
 
+            {activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" && (
+              <div className="px-4 py-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-emerald-200 dark:border-emerald-900/50 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>🔫 Barcode / Symbol USB Scanner Ready</span>
+                  <span className="hidden sm:inline text-[11px] font-normal text-emerald-700 dark:text-emerald-400">
+                    (Scan any phone IMEI anywhere on page or here)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    data-imei-scanner="true"
+                    value={globalImeiInput}
+                    onChange={(e) => setGlobalImeiInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        if (globalImeiInput.trim()) {
+                          e.preventDefault();
+                          handleGlobalImeiScan(globalImeiInput);
+                          setGlobalImeiInput("");
+                        }
+                      }
+                    }}
+                    placeholder="Scan IMEI with Symbol scanner..."
+                    className="w-56 sm:w-64 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+                {scanFeedback && (
+                  <div
+                    className={`w-full text-[11px] font-semibold ${
+                      scanFeedback.type === "success" ? "text-emerald-700 dark:text-emerald-300" : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {scanFeedback.type === "success" ? "✅ " : "⚠️ "}
+                    {scanFeedback.text}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Horizontal scroll indicator banner on laptop/smaller screens */}
             <div className="flex xl:hidden items-center justify-between px-4 py-2 bg-slate-50/90 dark:bg-slate-800/40 border-b border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-500">
               <span className="flex items-center gap-1.5">
@@ -2300,7 +2417,8 @@ export default function CreateSalePage() {
                                   value={imeiScanInput[idx] || ""}
                                   onChange={(e) => setImeiScanInput({ ...imeiScanInput, [idx]: e.target.value })}
                                   onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
+                                    if (e.key === "Enter" || e.key === "Tab") {
+                                      if (!scanTerm) return;
                                       e.preventDefault();
                                       const exact = productImeis.find((r) => r.imei.toLowerCase() === scanTerm);
                                       const target = exact || visibleImeis[0];
