@@ -106,6 +106,7 @@ export default function CompaniesManagementPage() {
     billingCycleEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     paymentStatus: "UNPAID",
     canCreateBranches: false,
+    enableImeiTracking: false,
     fbrToken: "",
     fbrEnv: "sandbox",
     fbrIntegrationType: "DIGITAL_INVOICING",
@@ -447,6 +448,7 @@ export default function CompaniesManagementPage() {
       billingCycleEnd: comp.billingCycleEnd ? comp.billingCycleEnd.slice(0, 10) : "",
       paymentStatus: comp.paymentStatus || "UNPAID",
       canCreateBranches: Boolean(comp.canCreateBranches),
+      enableImeiTracking: Boolean(comp.enableImeiTracking),
       fbrToken: comp.fbrToken || "",
       fbrEnv: comp.fbrEnv || "sandbox",
       fbrIntegrationType: comp.fbrIntegrationType || "DIGITAL_INVOICING",
@@ -1652,6 +1654,30 @@ export default function CompaniesManagementPage() {
                 </p>
               </div>
 
+              {/* IMEI / Serial Number Tracking (Mobile Shops - POS & Accounting Only) */}
+              {(formData.packageType === "ACCOUNTING_ONLY" || (formData.fbrIntegrationType !== "DIGITAL_INVOICING" && formData.fbrIntegrationType !== "BOTH")) && (
+                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                      <span>📱</span>
+                      <span>{t("IMEI / Serial Number Tracking (Mobile Shops)", "آئی ایم ای آئی / سیریل نمبر ٹریکنگ (موبائل شاپس)")}</span>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.enableImeiTracking)}
+                        onChange={(e) => setFormData({ ...formData, enableImeiTracking: e.target.checked })}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Enable IMEI scanning & tracking on Purchase Bills, Purchase Returns, Sale Invoices, Sale Returns, and Printed Slips. Keep OFF for grocery, textile, or non-IMEI clients.
+                  </p>
+                </div>
+              )}
+
               {/* Critical Default HS Code & UOM - For FBR Invoicing & Full Suite */}
               {formData.packageType !== "ACCOUNTING_ONLY" && (
                 <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-3">
@@ -2337,6 +2363,30 @@ export default function CompaniesManagementPage() {
                   Enable this if this company has multiple branches. When enabled, the company owner can create sub-branches, assign staff, and access branch-wise and consolidated accounting views.
                 </p>
               </div>
+
+              {/* IMEI / Serial Number Tracking (Mobile Shops - POS & Accounting Only) */}
+              {(formData.packageType === "ACCOUNTING_ONLY" || (formData.fbrIntegrationType !== "DIGITAL_INVOICING" && formData.fbrIntegrationType !== "BOTH")) && (
+                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                      <span>📱</span>
+                      <span>{t("IMEI / Serial Number Tracking (Mobile Shops)", "آئی ایم ای آئی / سیریل نمبر ٹریکنگ (موبائل شاپس)")}</span>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.enableImeiTracking)}
+                        onChange={(e) => setFormData({ ...formData, enableImeiTracking: e.target.checked })}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Enable IMEI scanning & tracking on Purchase Bills, Purchase Returns, Sale Invoices, Sale Returns, and Printed Slips. Keep OFF for grocery, textile, or non-IMEI clients.
+                  </p>
+                </div>
+              )}
 
               {/* NTN & STRN - For FBR Invoicing & Full Suite */}
               {formData.packageType !== "ACCOUNTING_ONLY" && (

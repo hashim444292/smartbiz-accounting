@@ -138,6 +138,7 @@ export interface ThermalSlipItem {
   discount?: number;
   taxAmount?: number;
   total: number;
+  imeis?: string[];
 }
 
 export function ThermalReceiptSlip({
@@ -254,11 +255,18 @@ export function ThermalReceiptSlip({
           </div>
           <div className="space-y-1">
             {items.map((item, idx) => (
-              <div key={idx} className="flex justify-between items-start gap-1">
-                <span className="w-[46%] break-words">{item.name}</span>
-                <span className="w-[14%] text-right">{item.quantity}</span>
-                <span className="w-[18%] text-right">{Math.round(item.unitPrice).toLocaleString()}</span>
-                <span className="w-[22%] text-right font-bold">{Math.round(item.total).toLocaleString()}</span>
+              <div key={idx} className="space-y-0.5">
+                <div className="flex justify-between items-start gap-1">
+                  <span className="w-[46%] break-words">{item.name}</span>
+                  <span className="w-[14%] text-right">{item.quantity}</span>
+                  <span className="w-[18%] text-right">{Math.round(item.unitPrice).toLocaleString()}</span>
+                  <span className="w-[22%] text-right font-bold">{Math.round(item.total).toLocaleString()}</span>
+                </div>
+                {item.imeis && item.imeis.length > 0 && (
+                  <div className="text-[9px] font-mono text-black/80 break-all pl-1">
+                    IMEI: {item.imeis.join(", ")}
+                  </div>
+                )}
               </div>
             ))}
           </div>

@@ -58,9 +58,11 @@ export interface Company {
   subscriptionStatus?: string;
   billingCycleEnd?: string;
   canCreateBranches?: boolean;
+  enableImeiTracking?: boolean;
   enabledModules?: string[];
   packageType?: string;
   integrationType?: string;
+  fbrIntegrationType?: string;
 }
 
 interface AuthContextType {

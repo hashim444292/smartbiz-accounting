@@ -4,6 +4,7 @@ import { fallbackStore } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { getActiveBusinessId } from "@/lib/businessHelper";
 import { prisma } from "@/lib/prisma";
+import { isImeiTrackingEnabled, markPurchaseReturnImeis, parseImeiInput } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +24,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const businessId = await getActiveBusinessId(req);
   const isSuperAdmin = session.role === "SUPER_ADMIN";
 
-  // 3. Parse optional reason and partial return items
+  // 3. Parse optional reason, partial return items, and returned IMEIs
   let reason = "Merchandise returned to supplier";
   let returnItems: any[] | undefined = undefined;
+  let returnedImeis: string[] = [];
   try {
     const body = await req.json();
     if (body?.reason) reason = body.reason;
     if (Array.isArray(body?.items) && body.items.length > 0) {
       returnItems = body.items;
     }
+    const rawImeis = [
+      ...(Array.isArray(body?.imeis) ? body.imeis : []),
+      ...(Array.isArray(body?.items) ? body.items.flatMap((it: any) => (Array.isArray(it?.imeis) ? it.imeis : [])) : []),
+    ];
+    returnedImeis = parseImeiInput(rawImeis);
   } catch {}
 
   // 4. Verify target purchase existence and tenant ownership prior to any mutation
@@ -51,6 +58,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           { success: false, error: "Access Denied: You do not have permission to return this purchase." },
           { status: 403 }
         );
+      }
+
+      if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
+        await markPurchaseReturnImeis(businessId, { purchaseId: id, imeis: returnedImeis });
       }
 
       const result = await reversePurchase(id, reason, session.userId, returnItems);
@@ -76,6 +87,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { success: false, error: "Access Denied: You do not have permission to return this purchase." },
       { status: 403 }
     );
+  }
+
+  if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
+    try {
+      await markPurchaseReturnImeis(businessId, { purchaseId: id, imeis: returnedImeis });
+    } catch (imeiErr: any) {
+      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
+    }
   }
 
   // Determine items to return in fallback store

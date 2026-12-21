@@ -5,6 +5,7 @@ import { getActiveBusinessId, getActiveBranchId } from "@/lib/businessHelper";
 import { fallbackStore } from "@/lib/fallbackStore";
 import { calculateWeightedAverageCost } from "@/lib/decimal";
 import { getSession } from "@/lib/auth";
+import { isImeiTrackingEnabled, parseImeiInput, registerPurchaseImeis } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,25 @@ export async function POST(req: NextRequest) {
       createdById,
       createdByName,
     });
+
+    if (await isImeiTrackingEnabled(businessId)) {
+      const imeiItems = (body.items || [])
+        .map((it: any) => ({
+          productId: it.productId,
+          productName: it.productName,
+          imeis: parseImeiInput(it.imeis || it.imeiText),
+        }))
+        .filter((it: any) => it.imeis.length > 0);
+      if (imeiItems.length > 0) {
+        await registerPurchaseImeis(businessId, {
+          purchaseId: purchase.id,
+          purchaseNumber: purchase.purchaseNumber,
+          branchId: effectiveBranchId,
+          items: imeiItems,
+        });
+      }
+    }
+
     return NextResponse.json({ success: true, data: purchase });
   } catch (error: any) {
     if (process.env.DATABASE_URL) {
@@ -350,6 +370,24 @@ export async function POST(req: NextRequest) {
     };
 
     fallbackStore.purchases.unshift(newPurchase);
+
+    if (await isImeiTrackingEnabled(businessId)) {
+      const imeiItems = (body.items || [])
+        .map((it: any, idx: number) => ({
+          productId: processedItems[idx]?.productId || it.productId,
+          productName: processedItems[idx]?.productName || it.productName,
+          imeis: parseImeiInput(it.imeis || it.imeiText),
+        }))
+        .filter((it: any) => it.imeis.length > 0);
+      if (imeiItems.length > 0) {
+        await registerPurchaseImeis(businessId, {
+          purchaseId: purId,
+          purchaseNumber: purNum,
+          branchId: effectiveBranchId,
+          items: imeiItems,
+        });
+      }
+    }
 
     if (!fallbackStore.auditLogs) fallbackStore.auditLogs = [];
     fallbackStore.auditLogs.unshift({

@@ -39,12 +39,15 @@ export async function GET(req: NextRequest) {
           const intType =
             sMap["fbr_integration_type"] ||
             (sMap["fbr_pos_id"] ? "TIER1_POS" : "DIGITAL_INVOICING");
+          const pkg = sMap["software_package_type"] || b.packageType || "FULL_SUITE";
+          const isDi = pkg !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
           return {
             ...b,
-            packageType: sMap["software_package_type"] || b.packageType || "FULL_SUITE",
+            packageType: pkg,
             integrationType: intType,
             fbrIntegrationType: intType,
             fbrPosId: sMap["fbr_pos_id"] || null,
+            enableImeiTracking: !isDi && sMap["enable_imei_tracking"] === "true",
           };
         };
 
@@ -97,12 +100,14 @@ export async function GET(req: NextRequest) {
               ])
             );
           }
+          const isDi = pkg !== "ACCOUNTING_ONLY" && (fallbackInt === "DIGITAL_INVOICING" || fallbackInt === "BOTH");
           return {
             ...c,
             packageType: pkg,
             enabledModules,
             integrationType: fallbackInt,
             fbrIntegrationType: fallbackInt,
+            enableImeiTracking: !isDi && Boolean(c.enableImeiTracking),
           };
         });
 

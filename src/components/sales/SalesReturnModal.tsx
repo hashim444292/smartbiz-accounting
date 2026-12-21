@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuth } from "@/context/AuthContext";
 
 export interface ReturnItemRow {
   itemId: string;
@@ -46,7 +47,11 @@ export function SalesReturnModal({
   onSuccess,
 }: SalesReturnModalProps) {
   const { t, language } = useLanguage();
+  const { activeCompany } = useAuth();
+  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
+  const [saleImeis, setSaleImeis] = useState<any[]>([]);
+  const [selectedImeis, setSelectedImeis] = useState<string[]>([]);
   const [reasonCategory, setReasonCategory] = useState("CUSTOMER_RETURN");
   const [customNotes, setCustomNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -87,8 +92,26 @@ export function SalesReturnModal({
         initialQtys[row.itemId] = row.remainingQuantity;
       }
       setReturnQtys(initialQtys);
+      setSelectedImeis([]);
+
+      if (imeiEnabled) {
+        const headers: Record<string, string> = {};
+        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+        fetch(`/api/imei?saleId=${encodeURIComponent(sale.id)}&status=SOLD`, { headers, cache: "no-store" })
+          .then((r) => r.json())
+          .then((json) => {
+            if (json.success && Array.isArray(json.data)) {
+              setSaleImeis(json.data);
+            } else {
+              setSaleImeis([]);
+            }
+          })
+          .catch(() => setSaleImeis([]));
+      } else {
+        setSaleImeis([]);
+      }
     }
-  }, [isOpen, sale, itemRows]);
+  }, [isOpen, sale, itemRows, imeiEnabled, activeCompany?.id]);
 
   const handleQtyChange = (itemId: string, newQty: number, maxQty: number) => {
     const clamped = Math.max(0, Math.min(maxQty, Math.round(newQty * 10000) / 10000));
@@ -168,6 +191,20 @@ export function SalesReturnModal({
       return;
     }
 
+    if (imeiEnabled) {
+      for (const row of itemRows) {
+        const qty = returnQtys[row.itemId] || 0;
+        const rowImeis = saleImeis.filter((r) => r.productId === row.productId);
+        if (qty > 0 && rowImeis.length > 0) {
+          const pickedForRow = selectedImeis.filter((im) => rowImeis.some((r) => r.imei === im));
+          if (pickedForRow.length !== qty) {
+            setError(`Please select exactly ${qty} IMEI(s) to return for ${row.productName} (selected: ${pickedForRow.length}).`);
+            return;
+          }
+        }
+      }
+    }
+
     const itemsPayload = itemRows
       .filter((r) => (returnQtys[r.itemId] || 0) > 0)
       .map((r) => ({
@@ -199,6 +236,7 @@ export function SalesReturnModal({
         body: JSON.stringify({
           reason: fullReason,
           items: itemsPayload,
+          imeis: selectedImeis,
         }),
       });
 
@@ -358,6 +396,39 @@ export function SalesReturnModal({
                             {row.sku && (
                               <div className="text-[10px] text-slate-400 font-mono">
                                 SKU: {row.sku}
+                              </div>
+                            )}
+                            {imeiEnabled && saleImeis.some((r) => r.productId === row.productId) && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {saleImeis
+                                  .filter((r) => r.productId === row.productId)
+                                  .map((rec) => {
+                                    const checked = selectedImeis.includes(rec.imei);
+                                    return (
+                                      <button
+                                        key={rec.imei}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = checked
+                                            ? selectedImeis.filter((x) => x !== rec.imei)
+                                            : [...selectedImeis, rec.imei];
+                                          setSelectedImeis(next);
+                                          const rowCount = next.filter((im) =>
+                                            saleImeis.some((r) => r.productId === row.productId && r.imei === im)
+                                          ).length;
+                                          handleQtyChange(row.itemId, rowCount, row.remainingQuantity);
+                                        }}
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition ${
+                                          checked
+                                            ? "bg-amber-600 text-white border-amber-700"
+                                            : "bg-white text-slate-700 border-slate-300 hover:border-amber-400"
+                                        }`}
+                                        title="Click to select IMEI for sale return"
+                                      >
+                                        {rec.imei}
+                                      </button>
+                                    );
+                                  })}
                               </div>
                             )}
                           </td>

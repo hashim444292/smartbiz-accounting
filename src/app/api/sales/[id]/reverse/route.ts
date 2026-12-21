@@ -4,6 +4,7 @@ import { fallbackStore } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { getActiveBusinessId } from "@/lib/businessHelper";
 import { prisma } from "@/lib/prisma";
+import { isImeiTrackingEnabled, markSaleReturnImeis, parseImeiInput } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +24,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const businessId = await getActiveBusinessId(req);
   const isSuperAdmin = session.role === "SUPER_ADMIN";
 
-  // 3. Parse optional reason and partial return items
+  // 3. Parse optional reason, partial return items, and returned IMEIs
   let reason = "Customer return / cancellation";
   let returnItems: any[] | undefined = undefined;
+  let returnedImeis: string[] = [];
   try {
     const body = await req.json();
     if (body?.reason) reason = body.reason;
     if (Array.isArray(body?.items) && body.items.length > 0) {
       returnItems = body.items;
     }
+    const rawImeis = [
+      ...(Array.isArray(body?.imeis) ? body.imeis : []),
+      ...(Array.isArray(body?.items) ? body.items.flatMap((it: any) => (Array.isArray(it?.imeis) ? it.imeis : [])) : []),
+    ];
+    returnedImeis = parseImeiInput(rawImeis);
   } catch {}
 
   // 4. Verify target sale existence and tenant ownership prior to any mutation
@@ -79,6 +86,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         }
       }
 
+      if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
+        await markSaleReturnImeis(businessId, { saleId: id, imeis: returnedImeis });
+      }
+
       const result = await reverseSale(id, reason, session.userId, returnItems);
       return NextResponse.json({
         success: true,
@@ -115,6 +126,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { success: false, error: "Credit Notes and Reversals are not permitted for stamped FBR Digital Invoices." },
       { status: 400 }
     );
+  }
+
+  if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
+    try {
+      await markSaleReturnImeis(businessId, { saleId: id, imeis: returnedImeis });
+    } catch (imeiErr: any) {
+      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
+    }
   }
 
   // Determine items to return in fallback store

@@ -12,6 +12,9 @@ import { invalidateCache, useAutoSync } from "@/lib/clientCache";
 
 export default function CustomersPage() {
   const { activeCompany } = useAuth();
+  const pkgType = activeCompany?.packageType || "FULL_SUITE";
+  const intType = activeCompany?.fbrIntegrationType || activeCompany?.integrationType || "DIGITAL_INVOICING";
+  const isDiCompany = pkgType !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -67,23 +70,35 @@ export default function CustomersPage() {
     e.preventDefault();
     setFormError(null);
 
+    if (!name.trim()) {
+      setFormError("Customer name is required.");
+      return;
+    }
+
+    if (!isDiCompany && !phone.trim()) {
+      setFormError("Phone number is required.");
+      return;
+    }
+
     const cleanNtn = ntn.trim().replace(/[^0-9]/g, "");
     const cleanCnic = cnic.trim().replace(/[^0-9]/g, "");
 
-    if (taxStatus === "REGISTERED" || cleanNtn.length >= 7) {
-      if (cleanNtn.length < 7) {
-        setFormError("Registered taxpayers require a valid 7 or 8-digit NTN (e.g. 1234567-8).");
-        return;
-      }
-    } else {
-      // Unregistered customer: NTN is not mandatory, but CNIC / NIC is MANDATORY!
-      if (!cleanCnic) {
-        setFormError("Customer does not have an NTN, so providing a 13-digit CNIC / NIC is mandatory.");
-        return;
-      }
-      if (cleanCnic.length !== 13) {
-        setFormError("CNIC / NIC must be exactly 13 digits (e.g. 42101-1234567-1).");
-        return;
+    if (isDiCompany) {
+      if (taxStatus === "REGISTERED" || cleanNtn.length >= 7) {
+        if (cleanNtn.length < 7) {
+          setFormError("Registered taxpayers require a valid 7 or 8-digit NTN (e.g. 1234567-8).");
+          return;
+        }
+      } else {
+        // Unregistered customer: NTN is not mandatory, but CNIC / NIC is MANDATORY!
+        if (!cleanCnic) {
+          setFormError("Customer does not have an NTN, so providing a 13-digit CNIC / NIC is mandatory.");
+          return;
+        }
+        if (cleanCnic.length !== 13) {
+          setFormError("CNIC / NIC must be exactly 13 digits (e.g. 42101-1234567-1).");
+          return;
+        }
       }
     }
 
@@ -265,33 +280,40 @@ export default function CustomersPage() {
             </div>
           )}
 
-          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
-            <span className="font-bold">🌐 FBR Digital Invoicing:</span> For B2B Digital Invoices, customers cannot be anonymous or walk-in. Register their legal name, business name, and NTN (7-8 digits) or CNIC (13 digits) with Province.
-          </div>
+          {isDiCompany && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+              <span className="font-bold">🌐 FBR Digital Invoicing:</span> For B2B Digital Invoices, customers cannot be anonymous or walk-in. Register their legal name, business name, and NTN (7-8 digits) or CNIC (13 digits) with Province.
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Customer / Contact Person *" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Tariq Mehmood" required />
-            <Input label="Company / Business Name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Mehmood Traders" />
+            <Input label="Company / Business Name (Optional)" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Mehmood Traders" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input label={isDiCompany ? "Phone Number" : "Phone Number *"} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" required={!isDiCompany} />
+            <Input label="Email (Optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="billing@buyer.com" />
           </div>
 
           {/* FBR Tax Profile Section */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Buyer Tax Status *
+                {isDiCompany ? "Buyer Tax Status *" : "Buyer Tax Status (Optional)"}
               </label>
               <select
                 value={taxStatus}
                 onChange={(e) => setTaxStatus(e.target.value as any)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               >
-                <option value="UNREGISTERED">Unregistered Buyer (CNIC Required)</option>
-                <option value="REGISTERED">Sales Tax Registered (NTN Required)</option>
+                <option value="UNREGISTERED">{isDiCompany ? "Unregistered Buyer (CNIC Required)" : "Unregistered Buyer"}</option>
+                <option value="REGISTERED">{isDiCompany ? "Sales Tax Registered (NTN Required)" : "Sales Tax Registered"}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Province (FBR Jurisdiction) *
+                {isDiCompany ? "Province (FBR Jurisdiction) *" : "Province (Optional)"}
               </label>
               <select
                 value={province}
@@ -311,25 +333,20 @@ export default function CustomersPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
-              label={taxStatus === "REGISTERED" ? "NTN (National Tax No.) *" : "NTN (Optional if CNIC given)"}
+              label={!isDiCompany ? "NTN (Optional)" : (taxStatus === "REGISTERED" ? "NTN (National Tax No.) *" : "NTN (Optional if CNIC given)")}
               value={ntn}
               onChange={(e) => setNtn(e.target.value)}
               placeholder="e.g. 1234567-8"
-              required={taxStatus === "REGISTERED"}
+              required={isDiCompany && taxStatus === "REGISTERED"}
             />
             <Input
-              label={taxStatus === "REGISTERED" && ntn.trim().replace(/[^0-9]/g, "").length >= 7 ? "CNIC / NIC (Optional)" : "CNIC / NIC (13 digits) *"}
+              label={!isDiCompany ? "CNIC / NIC (Optional)" : (taxStatus === "REGISTERED" && ntn.trim().replace(/[^0-9]/g, "").length >= 7 ? "CNIC / NIC (Optional)" : "CNIC / NIC (13 digits) *")}
               value={cnic}
               onChange={(e) => setCnic(e.target.value)}
               placeholder="e.g. 42101-1234567-1"
               maxLength={15}
-              required={taxStatus !== "REGISTERED" || ntn.trim().replace(/[^0-9]/g, "").length < 7}
+              required={isDiCompany && (taxStatus !== "REGISTERED" || ntn.trim().replace(/[^0-9]/g, "").length < 7)}
             />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" />
-            <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="billing@buyer.com" />
           </div>
 
           <Input label="Complete Business / Shop Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop #12, Saddar Market, Karachi" />

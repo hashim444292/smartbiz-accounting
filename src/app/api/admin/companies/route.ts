@@ -85,6 +85,7 @@ export async function GET(req: NextRequest) {
           fbrPosId,
           fbrScenarioId,
           fbrAutoSync,
+          enableImeiTracking: fbrMap["enable_imei_tracking"] === "true",
           fbrStatus: fbrToken ? "CONFIGURED" : "PENDING_SETUP",
           enabledModules: (c as any).enabledModules && (c as any).enabledModules.length > 0
             ? (c as any).enabledModules
@@ -318,6 +319,14 @@ export async function POST(req: NextRequest) {
         update: { value: packageType || "FULL_SUITE" },
         create: { businessId: newBiz.id, key: "software_package_type", value: packageType || "FULL_SUITE" },
       }).catch(() => null);
+
+      if (body.enableImeiTracking !== undefined) {
+        await prisma.appSetting.upsert({
+          where: { businessId_key: { businessId: newBiz.id, key: "enable_imei_tracking" } },
+          update: { value: body.enableImeiTracking ? "true" : "false" },
+          create: { businessId: newBiz.id, key: "enable_imei_tracking", value: body.enableImeiTracking ? "true" : "false" },
+        }).catch(() => null);
+      }
 
       // Initialize zero-balance Cash in Hand and Bank accounts for the new company
       await prisma.cashBankAccount.upsert({

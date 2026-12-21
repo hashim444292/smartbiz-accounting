@@ -45,11 +45,13 @@ interface PurchaseItem {
   updateCatalogPrice: boolean;
   lineTotal: number;
   uom?: string;
+  imeiText?: string;
 }
 
 export default function CreatePurchasePage() {
   const router = useRouter();
   const { user, activeCompany, branches, selectedBranch, activeBranchId, isBranchLocked } = useAuth();
+  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
   const { t, language } = useLanguage();
   const effectiveBranch = isBranchLocked ? user?.branchId : (selectedBranch?.id || activeBranchId || null);
   const [purchaseBranchId, setPurchaseBranchId] = useState<string>("");
@@ -577,6 +579,14 @@ export default function CreatePurchasePage() {
           setSubmitting(false);
           return;
         }
+        if (imeiEnabled && it.imeiText?.trim()) {
+          const parsedImeis = it.imeiText.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean);
+          if (parsedImeis.length > 0 && parsedImeis.length !== Number(it.quantity)) {
+            setError(`Item #${i + 1} (${it.productName}): ${parsedImeis.length} IMEI(s) entered, but quantity is ${it.quantity}. Please match IMEI count to quantity.`);
+            setSubmitting(false);
+            return;
+          }
+        }
       }
 
       const payload = {
@@ -594,6 +604,9 @@ export default function CreatePurchasePage() {
           previousCost: it.previousCost,
           newSellingPrice: it.newSellingPrice,
           updateCatalogPrice: it.updateCatalogPrice,
+          imeis: imeiEnabled && it.imeiText
+            ? it.imeiText.split(/[\n,\s;]+/).map((s) => s.trim()).filter(Boolean)
+            : [],
         })),
         paidAmount,
         paymentMethod,
@@ -1174,6 +1187,30 @@ export default function CreatePurchasePage() {
                         </button>
                       </div>
                     </div>
+
+                    {imeiEnabled && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-1.5 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
+                            📱 IMEI / Serial Numbers (Scan or paste one per line / comma)
+                          </label>
+                          <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                            {(item.imeiText || "").split(/[\n,\s;]+/).filter((s) => s.trim()).length} / {Number(item.quantity || 0)} IMEIs
+                          </span>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={item.imeiText || ""}
+                          onChange={(e) => {
+                            const next = [...items];
+                            next[idx] = { ...next[idx], imeiText: e.target.value };
+                            setItems(next);
+                          }}
+                          placeholder="Scan or paste IMEIs (e.g. 356789012345671, 356789012345672) — leave blank for non-IMEI accessories"
+                          className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
+                        />
+                      </div>
+                    )}
 
                     {/* Rich Pricing, Profit Margin & Stock Differentiation Card */}
                     <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40 space-y-2.5">

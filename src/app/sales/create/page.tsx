@@ -94,6 +94,7 @@ interface SaleLineItem {
   taxableAmount: number;
   lineTotal: number;
   availableStock: number;
+  selectedImeis?: string[];
 }
 
 type BuyerTaxStatus = "EXEMPT" | "REGISTERED" | "UNREGISTERED";
@@ -271,6 +272,8 @@ export default function CreateSalePage() {
   const [isProcessingSplit, setIsProcessingSplit] = useState<boolean>(false);
 
   // Search & Typeahead State
+  const [inStockImeis, setInStockImeis] = useState<any[]>([]);
+  const [imeiScanInput, setImeiScanInput] = useState<Record<number, string>>({});
   const [activeSearchRow, setActiveSearchRow] = useState<number | null>(null);
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [highlightedProductIndex, setHighlightedProductIndex] = useState<number>(0);
@@ -398,6 +401,16 @@ export default function CreateSalePage() {
         // 3. Customers
         const custList: CustomerOption[] = custJson.data || [];
         setCustomers(custList);
+
+        if (activeCompany?.enableImeiTracking) {
+          smartFetch("/api/imei?status=IN_STOCK", { headers, ttlMs: 0, skipCache: true })
+            .then((imeiJson: any) => {
+              if (imeiJson?.success && Array.isArray(imeiJson.data)) {
+                setInStockImeis(imeiJson.data);
+              }
+            })
+            .catch(() => {});
+        }
 
         // Pre-fill initial row with unselected product and blank quantity (Task 1 & Task 2)
         const initialItem = recalculateItem(
@@ -978,29 +991,37 @@ export default function CreateSalePage() {
       return;
     }
 
-    const lowerName = name.toLowerCase();
-    if (lowerName === "walk in" || lowerName === "walk-in" || lowerName.startsWith("walk in") || lowerName.startsWith("walk-in")) {
-      setCustomerSaveError("Walk-in customer name is not permitted in Digital Invoicing.");
+    const isDiCustomer = fbrInvoiceType === "DIGITAL_INVOICING";
+    if (isDiCustomer) {
+      const lowerName = name.toLowerCase();
+      if (lowerName === "walk in" || lowerName === "walk-in" || lowerName.startsWith("walk in") || lowerName.startsWith("walk-in")) {
+        setCustomerSaveError("Walk-in customer name is not permitted in Digital Invoicing.");
+        return;
+      }
+    } else if (!newCustomerForm.phone.trim()) {
+      setCustomerSaveError("Phone number is required.");
       return;
     }
 
     const cleanNtn = newCustomerForm.ntn.trim().replace(/[^0-9]/g, "");
     const cleanCnic = newCustomerForm.cnic.trim().replace(/[^0-9]/g, "");
 
-    if (newCustomerForm.taxStatus === "REGISTERED" || cleanNtn.length >= 7) {
-      if (cleanNtn.length < 7) {
-        setCustomerSaveError("Registered taxpayers require a valid 7 or 8-digit NTN (e.g. 1234567-8).");
-        return;
-      }
-    } else {
-      // Unregistered customer: NTN is not mandatory, but CNIC / NIC is MANDATORY!
-      if (!cleanCnic) {
-        setCustomerSaveError("Customer does not have an NTN, so providing a 13-digit CNIC / NIC is mandatory.");
-        return;
-      }
-      if (cleanCnic.length !== 13) {
-        setCustomerSaveError("CNIC / NIC must be exactly 13 digits (e.g. 42101-1234567-1).");
-        return;
+    if (isDiCustomer) {
+      if (newCustomerForm.taxStatus === "REGISTERED" || cleanNtn.length >= 7) {
+        if (cleanNtn.length < 7) {
+          setCustomerSaveError("Registered taxpayers require a valid 7 or 8-digit NTN (e.g. 1234567-8).");
+          return;
+        }
+      } else {
+        // Unregistered customer: NTN is not mandatory, but CNIC / NIC is MANDATORY!
+        if (!cleanCnic) {
+          setCustomerSaveError("Customer does not have an NTN, so providing a 13-digit CNIC / NIC is mandatory.");
+          return;
+        }
+        if (cleanCnic.length !== 13) {
+          setCustomerSaveError("CNIC / NIC must be exactly 13 digits (e.g. 42101-1234567-1).");
+          return;
+        }
       }
     }
 
@@ -1248,6 +1269,16 @@ export default function CreateSalePage() {
       errors["dueDate"] = t("Due date cannot be earlier than invoice date", "رقم وصولی کی تاریخ بل کی تاریخ کے بعد ہونی چاہیے");
     }
 
+    // 6. IMEI count validation when IMEIs are selected for a mobile shop
+    if (activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING") {
+      items.forEach((it, idx) => {
+        const picked = it.selectedImeis || [];
+        if (picked.length > 0 && picked.length !== Number(it.quantity || 0)) {
+          errors[`item_${idx}_imei`] = `Item #${idx + 1} (${it.productName}): ${picked.length} IMEI(s) selected, but quantity is ${it.quantity}.`;
+        }
+      });
+    }
+
     setFieldErrors(errors);
 
     if (Object.keys(errors).length > 0) {
@@ -1332,6 +1363,7 @@ export default function CreateSalePage() {
             discount: it.discountAmount,
             taxRate: it.taxRate,
             hsCode: it.hsCode ? it.hsCode.trim() : (orgHsCode || "5201.0090"),
+            imeis: activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" ? (it.selectedImeis || []) : [],
           })),
           overallDiscount: Number(overallDiscount || 0),
           taxAmount: gstAmount + furtherTaxAmount,
@@ -2248,6 +2280,75 @@ export default function CreateSalePage() {
                           {it.sku && <span>SKU: {it.sku}</span>}
                           {it.hsCode && <span className="font-mono text-blue-600 dark:text-blue-400 font-semibold">HS: {it.hsCode}</span>}
                         </div>
+
+                        {activeCompany?.enableImeiTracking && fbrInvoiceType !== "DIGITAL_INVOICING" && it.productId && (() => {
+                          const productImeis = inStockImeis.filter((r) => r.productId === it.productId);
+                          if (productImeis.length === 0) return null;
+                          const picked = it.selectedImeis || [];
+                          const scanTerm = (imeiScanInput[idx] || "").trim().toLowerCase();
+                          const visibleImeis = scanTerm
+                            ? productImeis.filter((r) => r.imei.toLowerCase().includes(scanTerm))
+                            : productImeis;
+                          return (
+                            <div className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2 space-y-1.5 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold text-emerald-900 dark:text-emerald-300">
+                                  📱 Select IMEIs ({picked.length}/{Number(it.quantity || 0)})
+                                </span>
+                                <input
+                                  type="text"
+                                  value={imeiScanInput[idx] || ""}
+                                  onChange={(e) => setImeiScanInput({ ...imeiScanInput, [idx]: e.target.value })}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      const exact = productImeis.find((r) => r.imei.toLowerCase() === scanTerm);
+                                      const target = exact || visibleImeis[0];
+                                      if (target && !picked.includes(target.imei)) {
+                                        const nextPicked = [...picked, target.imei];
+                                        const nextItems = [...items];
+                                        nextItems[idx] = { ...nextItems[idx], selectedImeis: nextPicked };
+                                        setItems(nextItems);
+                                        setImeiScanInput({ ...imeiScanInput, [idx]: "" });
+                                      }
+                                    }
+                                  }}
+                                  placeholder="Scan / filter IMEI..."
+                                  className="w-32 rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-[10px] font-mono text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-emerald-800 dark:bg-slate-900 dark:text-white"
+                                />
+                              </div>
+                              <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                                {visibleImeis.map((rec) => {
+                                  const isSelected = picked.includes(rec.imei);
+                                  return (
+                                    <button
+                                      key={rec.imei}
+                                      type="button"
+                                      onClick={() => {
+                                        const nextPicked = isSelected
+                                          ? picked.filter((x) => x !== rec.imei)
+                                          : [...picked, rec.imei];
+                                        const nextItems = [...items];
+                                        nextItems[idx] = { ...nextItems[idx], selectedImeis: nextPicked };
+                                        setItems(nextItems);
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition ${
+                                        isSelected
+                                          ? "bg-emerald-600 text-white border-emerald-700"
+                                          : "bg-white text-slate-700 border-slate-300 hover:border-emerald-400"
+                                      }`}
+                                    >
+                                      {rec.imei}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {fieldErrors[`item_${idx}_imei`] && (
+                                <p className="text-[10px] font-semibold text-rose-500">{fieldErrors[`item_${idx}_imei`]}</p>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* HS / PCT CODE */}
@@ -3549,8 +3650,8 @@ export default function CreateSalePage() {
       <Modal
         isOpen={isAddCustomerModalOpen}
         onClose={() => setIsAddCustomerModalOpen(false)}
-        title="+ Register New Customer (Digital Invoicing Ready)"
-        description="Add a verified client profile with NTN/CNIC tax credentials and immediately select them for this sales invoice"
+        title={fbrInvoiceType === "DIGITAL_INVOICING" ? "+ Register New Customer (Digital Invoicing Ready)" : "+ Register New Customer"}
+        description={fbrInvoiceType === "DIGITAL_INVOICING" ? "Add a verified client profile with NTN/CNIC tax credentials and immediately select them for this sales invoice" : "Enter customer name and phone number (all other fields are optional)"}
       >
         <form onSubmit={handleSaveCustomer} className="space-y-4">
           {customerSaveError && (
@@ -3596,7 +3697,7 @@ export default function CreateSalePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Buyer Tax Status <span className="text-rose-500">*</span>
+                {fbrInvoiceType === "DIGITAL_INVOICING" ? <>Buyer Tax Status <span className="text-rose-500">*</span></> : "Buyer Tax Status (Optional)"}
               </label>
               <select
                 value={newCustomerForm.taxStatus}
@@ -3613,7 +3714,7 @@ export default function CreateSalePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Province (FBR Jurisdiction) <span className="text-rose-500">*</span>
+                {fbrInvoiceType === "DIGITAL_INVOICING" ? <>Province (FBR Jurisdiction) <span className="text-rose-500">*</span></> : "Province (Optional)"}
               </label>
               <select
                 value={newCustomerForm.province}
@@ -3632,9 +3733,11 @@ export default function CreateSalePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {newCustomerForm.taxStatus === "REGISTERED"
-                  ? "NTN Number (7-8 digits) *"
-                  : "NTN (Optional if CNIC provided)"}
+                {fbrInvoiceType !== "DIGITAL_INVOICING"
+                  ? "NTN (Optional)"
+                  : newCustomerForm.taxStatus === "REGISTERED"
+                    ? "NTN Number (7-8 digits) *"
+                    : "NTN (Optional if CNIC provided)"}
               </label>
               <input
                 type="text"
@@ -3647,9 +3750,11 @@ export default function CreateSalePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {newCustomerForm.ntn.trim().replace(/[^0-9]/g, "").length >= 7
+                {fbrInvoiceType !== "DIGITAL_INVOICING"
                   ? "CNIC / NIC (Optional)"
-                  : "CNIC / NIC (13 digits) *"}
+                  : newCustomerForm.ntn.trim().replace(/[^0-9]/g, "").length >= 7
+                    ? "CNIC / NIC (Optional)"
+                    : "CNIC / NIC (13 digits) *"}
               </label>
               <input
                 type="text"
@@ -3663,10 +3768,11 @@ export default function CreateSalePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Phone Number
+                {fbrInvoiceType === "DIGITAL_INVOICING" ? "Phone Number" : <>Phone Number <span className="text-rose-500">*</span></>}
               </label>
               <input
                 type="text"
+                required={fbrInvoiceType !== "DIGITAL_INVOICING"}
                 value={newCustomerForm.phone}
                 onChange={(e) => setNewCustomerForm({ ...newCustomerForm, phone: e.target.value })}
                 placeholder="0300 1234567"

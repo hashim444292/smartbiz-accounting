@@ -93,6 +93,14 @@ export async function PUT(
         }).catch(() => null);
       }
 
+      if (body.enableImeiTracking !== undefined) {
+        await prisma.appSetting.upsert({
+          where: { businessId_key: { businessId: id, key: "enable_imei_tracking" } },
+          update: { value: body.enableImeiTracking ? "true" : "false" },
+          create: { businessId: id, key: "enable_imei_tracking", value: body.enableImeiTracking ? "true" : "false" },
+        }).catch(() => null);
+      }
+
       // Update FBR Digital Invoicing Configuration
       let fbrConfig = null;
       if (body.packageType === "ACCOUNTING_ONLY") {
@@ -188,7 +196,12 @@ export async function PUT(
 
       return NextResponse.json({
         success: true,
-        data: { ...updated, fbrConfig, enabledModules: body.enabledModules },
+        data: {
+          ...updated,
+          fbrConfig,
+          enabledModules: body.enabledModules,
+          enableImeiTracking: body.enableImeiTracking !== undefined ? Boolean(body.enableImeiTracking) : undefined,
+        },
         message: "Company and FBR settings updated successfully",
       });
     } catch {

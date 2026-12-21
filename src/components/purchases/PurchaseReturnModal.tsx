@@ -20,6 +20,7 @@ import {
   Building2,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuth } from "@/context/AuthContext";
 
 export interface ReturnPurchaseItemRow {
   itemId: string;
@@ -47,7 +48,11 @@ export function PurchaseReturnModal({
   onSuccess,
 }: PurchaseReturnModalProps) {
   const { t, language } = useLanguage();
+  const { activeCompany } = useAuth();
+  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
+  const [purchaseImeis, setPurchaseImeis] = useState<any[]>([]);
+  const [selectedImeis, setSelectedImeis] = useState<string[]>([]);
   const [reasonCategory, setReasonCategory] = useState("DEFECTIVE");
   const [customNotes, setCustomNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -86,8 +91,26 @@ export function PurchaseReturnModal({
         initialQtys[row.itemId] = row.remainingQuantity;
       }
       setReturnQtys(initialQtys);
+      setSelectedImeis([]);
+
+      if (imeiEnabled) {
+        const headers: Record<string, string> = {};
+        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+        fetch(`/api/imei?purchaseId=${encodeURIComponent(purchase.id)}`, { headers, cache: "no-store" })
+          .then((r) => r.json())
+          .then((json) => {
+            if (json.success && Array.isArray(json.data)) {
+              setPurchaseImeis(json.data);
+            } else {
+              setPurchaseImeis([]);
+            }
+          })
+          .catch(() => setPurchaseImeis([]));
+      } else {
+        setPurchaseImeis([]);
+      }
     }
-  }, [isOpen, purchase, itemRows]);
+  }, [isOpen, purchase, itemRows, imeiEnabled, activeCompany?.id]);
 
   const handleQtyChange = (itemId: string, newQty: number, maxQty: number) => {
     const clamped = Math.max(0, Math.min(maxQty, Math.round(newQty * 10000) / 10000));
@@ -164,6 +187,20 @@ export function PurchaseReturnModal({
       return;
     }
 
+    if (imeiEnabled) {
+      for (const row of itemRows) {
+        const qty = returnQtys[row.itemId] || 0;
+        const rowImeis = purchaseImeis.filter((r) => r.productId === row.productId && r.status === "IN_STOCK");
+        if (qty > 0 && rowImeis.length > 0) {
+          const pickedForRow = selectedImeis.filter((im) => rowImeis.some((r) => r.imei === im));
+          if (pickedForRow.length !== qty) {
+            setError(`Please select exactly ${qty} IMEI(s) to return for ${row.productName} (selected: ${pickedForRow.length}).`);
+            return;
+          }
+        }
+      }
+    }
+
     setSubmitting(true);
     setError(null);
 
@@ -196,6 +233,7 @@ export function PurchaseReturnModal({
         body: JSON.stringify({
           reason: finalReason,
           items: itemsPayload,
+          imeis: selectedImeis,
         }),
       });
 
@@ -350,6 +388,43 @@ export function PurchaseReturnModal({
                         <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-white">
                           <div className="font-bold">{row.productName}</div>
                           {row.sku && <div className="text-[10px] text-slate-400">SKU: {row.sku}</div>}
+                          {imeiEnabled && purchaseImeis.some((r) => r.productId === row.productId) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {purchaseImeis
+                                .filter((r) => r.productId === row.productId)
+                                .map((rec) => {
+                                  const isInStock = rec.status === "IN_STOCK";
+                                  const checked = selectedImeis.includes(rec.imei);
+                                  return (
+                                    <button
+                                      key={rec.imei}
+                                      type="button"
+                                      disabled={!isInStock}
+                                      onClick={() => {
+                                        const next = checked
+                                          ? selectedImeis.filter((x) => x !== rec.imei)
+                                          : [...selectedImeis, rec.imei];
+                                        setSelectedImeis(next);
+                                        const rowCount = next.filter((im) =>
+                                          purchaseImeis.some((r) => r.productId === row.productId && r.imei === im)
+                                        ).length;
+                                        handleQtyChange(row.itemId, rowCount, row.remainingQuantity);
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition ${
+                                        !isInStock
+                                          ? "bg-slate-100 text-slate-400 border-slate-200 line-through cursor-not-allowed"
+                                          : checked
+                                          ? "bg-amber-600 text-white border-amber-700"
+                                          : "bg-white text-slate-700 border-slate-300 hover:border-amber-400"
+                                      }`}
+                                      title={isInStock ? "Click to select IMEI for return" : `Status: ${rec.status}`}
+                                    >
+                                      {rec.imei} {!isInStock ? `(${rec.status})` : ""}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-center tabular-nums text-slate-600 dark:text-slate-300">
                           {row.purchasedQuantity}

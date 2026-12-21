@@ -33,8 +33,22 @@ export default function SaleDetailPage() {
   const [isReversing, setIsReversing] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [saleImeis, setSaleImeis] = useState<any[]>([]);
   const invoiceRef = useRef<HTMLDivElement>(null);
   const printSettings = usePrintSettings();
+
+  useEffect(() => {
+    if (activeCompany?.enableImeiTracking && sale?.id) {
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      fetch(`/api/imei?saleId=${encodeURIComponent(sale.id)}`, { headers, cache: "no-store" })
+        .then((r) => r.json())
+        .then((json) => {
+          if (json.success && Array.isArray(json.data)) setSaleImeis(json.data);
+        })
+        .catch(() => {});
+    }
+  }, [activeCompany?.enableImeiTracking, activeCompany?.id, sale?.id]);
 
   const fetchSale = useCallback(async () => {
     try {
@@ -524,6 +538,7 @@ export default function SaleDetailPage() {
               quantity: Number(it.quantity || 0),
               unitPrice: Number(it.unitPrice || 0),
               total: Number(it.totalAmount ?? it.total ?? Number(it.quantity || 0) * Number(it.unitPrice || 0)),
+              imeis: saleImeis.filter((r) => r.productId === it.productId).map((r) => r.imei),
             }))}
             subtotal={Number(sale.subtotal || sale.totalAmount || 0)}
             discount={Number(sale.discountAmount || sale.discount || 0)}
@@ -703,6 +718,11 @@ export default function SaleDetailPage() {
                       </td>
                       <td className="p-2 sm:p-2.5 print:py-1 print:px-1.5 border-r border-slate-200">
                         <span className="font-bold text-slate-900 block">{item.productName}</span>
+                        {saleImeis.some((r) => r.productId === item.productId) && (
+                          <span className="block text-[10px] font-mono text-emerald-700 mt-0.5 break-all">
+                            IMEI: {saleImeis.filter((r) => r.productId === item.productId).map((r) => r.imei).join(", ")}
+                          </span>
+                        )}
                         {item.sku && (
                           <span className="text-[10px] text-slate-500 font-mono block">
                             SKU: {item.sku}

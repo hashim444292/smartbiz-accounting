@@ -5,6 +5,7 @@ import { getActiveBusinessId, getActiveBranchId } from "@/lib/businessHelper";
 import { fallbackStore } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { enrichCustomer } from "@/lib/customerHelper";
+import { isImeiTrackingEnabled, markSaleImeisSold, parseImeiInput } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -220,6 +221,22 @@ export async function POST(req: NextRequest) {
       createdById,
       createdByName,
     });
+
+    if (await isImeiTrackingEnabled(businessId)) {
+      const imeiItems = (body.items || [])
+        .map((it: any) => ({
+          productId: it.productId,
+          imeis: parseImeiInput(it.imeis || it.selectedImeis),
+        }))
+        .filter((it: any) => it.imeis.length > 0);
+      if (imeiItems.length > 0) {
+        await markSaleImeisSold(businessId, {
+          saleId: sale.id,
+          invoiceNumber: sale.invoiceNumber,
+          items: imeiItems,
+        });
+      }
+    }
 
     // Newly created invoices stay in Queue (PENDING) until user transmits them individually or batch
     if (body.directTransmit === true && sale.paymentStatus === "PAID") {
@@ -450,6 +467,22 @@ export async function POST(req: NextRequest) {
       };
 
       fallbackStore.sales.unshift(newSale);
+
+      if (await isImeiTrackingEnabled(businessId)) {
+        const imeiItems = (body.items || [])
+          .map((it: any, idx: number) => ({
+            productId: processedItems[idx]?.productId || it.productId,
+            imeis: parseImeiInput(it.imeis || it.selectedImeis),
+          }))
+          .filter((it: any) => it.imeis.length > 0);
+        if (imeiItems.length > 0) {
+          await markSaleImeisSold(businessId, {
+            saleId: newSale.id,
+            invoiceNumber: newSale.invoiceNumber,
+            items: imeiItems,
+          });
+        }
+      }
 
       if (!fallbackStore.auditLogs) fallbackStore.auditLogs = [];
       fallbackStore.auditLogs.unshift({
