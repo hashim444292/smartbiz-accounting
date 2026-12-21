@@ -337,6 +337,7 @@ export default function CreateSalePage() {
         taxableAmount: taxable,
         lineTotal: lineTotal,
         availableStock: item.availableStock || 0,
+        selectedImeis: item.selectedImeis || [],
       };
     },
     [orgHsCode]
@@ -2485,7 +2486,7 @@ export default function CreateSalePage() {
                                           : [...picked, rec.imei];
                                         const nextItems = [...items];
                                         const nextQty = isSelected
-                                          ? Number(nextItems[idx].quantity || 0)
+                                          ? Math.max(0, nextPicked.length)
                                           : Math.max(Number(nextItems[idx].quantity || 0), nextPicked.length);
                                         nextItems[idx] = recalculateItem(
                                           { ...nextItems[idx], quantity: nextQty, selectedImeis: nextPicked },
