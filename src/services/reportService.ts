@@ -751,9 +751,9 @@ export async function getItemsSummaryReport(
   const eDate = endDate ? new Date(endDate) : new Date();
   eDate.setHours(23, 59, 59, 999);
 
-  // Fetch all active products with their categories
+  // Fetch all active products (and any with live stock) with their categories
   const products = await prisma.product.findMany({
-    where: { businessId, isActive: true },
+    where: { businessId, OR: [{ isActive: true }, { currentStock: { gt: 0 } }] },
     include: { category: true },
     orderBy: [{ categoryId: "asc" }, { name: "asc" }],
   });
@@ -838,11 +838,15 @@ export async function getItemsSummaryReport(
     const op = Math.max(0, closingStock - rangeIn + rangeOut);
     const currentBal = op + rangeIn - rangeOut;
 
-    // Check if an item with the exact same name already exists in this category (deduplication)
+    // Only merge if both share the exact same SKU (or both have no SKU and same name); never hide distinct SKUs!
     const normalizedName = prod.name.trim().toLowerCase();
-    const existingItem = catGroup.items.find(
-      (it: any) => it.description.trim().toLowerCase() === normalizedName
-    );
+    const prodSku = (prod.sku || "").trim().toLowerCase();
+    const existingItem = catGroup.items.find((it: any) => {
+      const itSku = (it.sku || "").trim().toLowerCase();
+      if (prodSku && itSku) return prodSku === itSku;
+      if (!prodSku && !itSku) return it.description.trim().toLowerCase() === normalizedName;
+      return false;
+    });
 
     if (existingItem) {
       // Consolidate duplicate product entries

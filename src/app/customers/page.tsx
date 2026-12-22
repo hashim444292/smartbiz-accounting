@@ -153,12 +153,12 @@ export default function CustomersPage() {
 
   const filtered = customers.filter(
     (c) =>
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
+      (c.name || "").toLowerCase().includes(search.toLowerCase()) ||
       (c.businessName && c.businessName.toLowerCase().includes(search.toLowerCase())) ||
       (c.phone && c.phone.includes(search))
   );
 
-  const totalReceivables = customers.reduce((acc, c) => acc + Number(c.currentBalance), 0);
+  const totalReceivables = customers.reduce((acc, c) => acc + Number(c.currentBalance || 0), 0);
 
   return (
     <div className="space-y-5">

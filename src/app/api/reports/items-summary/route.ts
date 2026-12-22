@@ -30,7 +30,9 @@ export async function GET(req: NextRequest) {
     let grandOut = 0;
     let grandBal = 0;
 
-    const compProducts = fallbackStore.products.filter((p) => p.businessId === businessId && p.isActive !== false);
+    const compProducts = fallbackStore.products.filter(
+      (p) => p.businessId === businessId && (p.isActive !== false || Number(p.currentStock || 0) > 0)
+    );
     for (const prod of compProducts) {
       const cat = fallbackStore.categories.find((c) => c.id === prod.categoryId && c.businessId === businessId);
       const catName = cat?.name || "General Category";

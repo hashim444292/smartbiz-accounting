@@ -75,11 +75,16 @@ export default function SuppliersPage() {
         setName("");
         setBusinessName("");
         setPhone("");
+        setEmail("");
+        setAddress("");
+        setOpeningBalance(0);
         invalidateCache();
         fetchSuppliers();
+      } else {
+        alert(json.error || "Failed to register supplier");
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      alert(err?.message || "Failed to register supplier");
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +92,7 @@ export default function SuppliersPage() {
 
   const filtered = suppliers.filter(
     (s) =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
+      (s.name || "").toLowerCase().includes(search.toLowerCase()) ||
       (s.businessName && s.businessName.toLowerCase().includes(search.toLowerCase())) ||
       (s.phone && s.phone.includes(search))
   );

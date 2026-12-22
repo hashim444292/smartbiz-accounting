@@ -99,6 +99,8 @@ export default function InventoryPage() {
     try {
       const headers: Record<string, string> = {};
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      const effectiveBr = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
+      if (effectiveBr) headers["x-branch-id"] = effectiveBr;
       const res = await smartFetch("/api/dashboard", {
         headers,
         ttlMs: skipCache ? 0 : 5000,
@@ -224,12 +226,13 @@ export default function InventoryPage() {
     setDamageSuccessMsg("");
 
     try {
+      const effectiveBr = isBranchLocked ? (user?.branchId || null) : (activeBranchId || null);
       const json = await safeOfflineSubmit({
         endpoint: "/api/products/adjust",
         method: "POST",
         headers: {
           ...(activeCompany?.id ? { "x-business-id": activeCompany.id } : {}),
-          ...(activeBranchId ? { "x-branch-id": activeBranchId } : {}),
+          ...(effectiveBr ? { "x-branch-id": effectiveBr } : {}),
         },
         body: {
           productId: damageProductId,
@@ -237,7 +240,7 @@ export default function InventoryPage() {
           reason: damageReason,
           notes: damageNotes || `${damageReason === "DAMAGE" ? "Broken / Damaged stock" : damageReason === "EXPIRY" ? "Expired goods" : damageReason === "WRITE_OFF" ? "Stolen / Lost inventory" : "Stock write-down"} recorded by user`,
           date: damageDate ? new Date(damageDate) : new Date(),
-          branchId: activeBranchId || null,
+          branchId: effectiveBr,
         },
         actionName: `Stock Loss / Damage: ${prod?.name || "Product"} (-${qty} units)`,
         businessId: activeCompany?.id,
@@ -253,6 +256,7 @@ export default function InventoryPage() {
         invalidateCache("/api/inventory/transactions");
         invalidateCache("/api/dashboard");
         invalidateCache("/api/reports/profit-loss");
+        fetchAccountsSummary(true);
         fetchProducts(true);
         fetchTransactions(true);
         setTimeout(() => {
@@ -401,7 +405,7 @@ export default function InventoryPage() {
             }`}
           >
             <ArrowUpDown className="h-3.5 w-3.5 text-purple-500" />
-            <span>Stock Movements & Audit ({transactions.length})</span>
+            <span>Stock Movements & Audit{transactions.length > 0 ? ` (${transactions.length})` : ""}</span>
           </button>
         </div>
 

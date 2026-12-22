@@ -244,9 +244,12 @@ export default function ExpensesPage() {
     setSubmitting(true);
     const branchForExpense = isBranchLocked ? (user?.branchId || null) : (expenseBranchId || effectiveBranch || null);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (branchForExpense) headers["x-branch-id"] = branchForExpense;
       const res = await fetch("/api/expenses", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           categoryId,
           description,
@@ -299,9 +302,12 @@ export default function ExpensesPage() {
     }
     setEditSaving(true);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (effectiveBranch) headers["x-branch-id"] = effectiveBranch;
       const res = await fetch(`/api/expenses/${editingExpense.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           categoryId: editCategoryId,
           description: editDescription,
@@ -334,9 +340,12 @@ export default function ExpensesPage() {
     const reason = prompt(`Are you sure you want to delete expense "${description}"? Enter reason for audit record:`);
     if (!reason) return;
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (effectiveBranch) headers["x-branch-id"] = effectiveBranch;
       const res = await fetch(`/api/expenses/${id}`, {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ reason }),
       });
       const json = await res.json();
@@ -356,10 +365,11 @@ export default function ExpensesPage() {
   };
 
   const filtered = expenses.filter((e) => {
+    const q = search.toLowerCase();
     const matchesSearch =
-      e.description.toLowerCase().includes(search.toLowerCase()) ||
-      (e.paidTo && e.paidTo.toLowerCase().includes(search.toLowerCase())) ||
-      e.category?.name.toLowerCase().includes(search.toLowerCase());
+      (e.description || "").toLowerCase().includes(q) ||
+      (e.paidTo && e.paidTo.toLowerCase().includes(q)) ||
+      (e.category?.name || "").toLowerCase().includes(q);
     const matchesCat = categoryFilter === "ALL" || e.categoryId === categoryFilter;
     return matchesSearch && matchesCat;
   });
