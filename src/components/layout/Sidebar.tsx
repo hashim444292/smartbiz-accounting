@@ -93,6 +93,7 @@ const TENANT_NAVIGATION_GROUPS: NavGroup[] = [
     sectionUrdu: "رپورٹس اور ٹیکس",
     items: [
       { name: "Closing & Reports", nameUrdu: "کھاتہ بندش و رپورٹس", href: "/reports", icon: BarChart3, roles: ["SUPER_ADMIN", "ADMIN", "OWNER_ADMIN", "ACCOUNTANT"], moduleKey: "reports", userPermKey: "reports" },
+      { name: "Batch Costing & Loss", nameUrdu: "بیچ کاسٹنگ اور نقصان", href: "/reports/costing-profitability", icon: Scale, roles: ["SUPER_ADMIN", "ADMIN", "OWNER_ADMIN", "ACCOUNTANT"], moduleKey: "reports", userPermKey: "reports" },
       { name: "FBR POS Digital", nameUrdu: "ایف بی آر ڈیجیٹل", href: "/compliance/fbr", icon: ShieldCheck, badge: "FBR Live", moduleKey: "compliance", userPermKey: "compliance" },
       { name: "General Ledger", nameUrdu: "جنرل لیجر", href: "/accounting", icon: BookOpen, roles: ["SUPER_ADMIN", "ADMIN", "OWNER_ADMIN", "ACCOUNTANT"], moduleKey: "accounting", userPermKey: "accounting" },
       { name: "AI Invoice Reader", nameUrdu: "اے آئی انوائس اسکینر", href: "/ai-entry", icon: Sparkles, moduleKey: "aiEntry", userPermKey: "aiEntry" },

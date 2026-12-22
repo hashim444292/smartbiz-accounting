@@ -313,6 +313,16 @@ export default function InventoryPage() {
               <span>{t("Loss Ledger (5020)", "نقصان لیجر (5020)")}</span>
             </Button>
           </Link>
+          <Link href="/reports/costing-profitability">
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-indigo-300 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
+              title="View Old vs New Purchase Batches, Blended Average Cost & Below-Cost Loss Sales"
+            >
+              <span>🧮 Batch Costing & Loss</span>
+            </Button>
+          </Link>
           <Link href="/products/create">
             <Button variant="primary" size="sm">
               <Plus className="h-3.5 w-3.5 mr-1" />
@@ -559,7 +569,15 @@ export default function InventoryPage() {
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">{p.name}</td>
+                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+                          <Link
+                            href={`/products/${p.id}`}
+                            className="hover:text-blue-600 hover:underline inline-flex items-center gap-1"
+                            title="Click to view Purchase Batches, Blended Avg Cost & Margin"
+                          >
+                            <span>{p.name}</span>
+                          </Link>
+                        </td>
                         <td className="px-4 py-3 font-mono text-[11px] text-slate-500">
                           {p.sku || p.barcode || "—"}
                         </td>

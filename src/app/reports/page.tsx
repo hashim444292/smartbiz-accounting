@@ -25,6 +25,13 @@ export default function ReportsHubPage() {
 
   const standardReports = [
     {
+      title: "Stock Costing, Batches & Loss Tracker",
+      description: "Purane vs naye purchase batches ke baqi pieces, Blended Avg Cost (WAC), profit margin aur cost se kam (loss) par ki gayi sales.",
+      icon: TrendingUp,
+      href: "/reports/costing-profitability",
+      badge: "Old vs New Cost",
+    },
+    {
       title: "Sales Report & Invoices Register",
       description: "Chronological sales register with dates, products sold, customer receivables, printable receipts, and CSV exports.",
       icon: Receipt,

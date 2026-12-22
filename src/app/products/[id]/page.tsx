@@ -308,82 +308,139 @@ export default function ProductDetailsPage() {
         </div>
       </div>
 
-      {/* Batch Purchase & Cost Evolution History */}
-      {product.costHistory && product.costHistory.length > 0 && (
+      {/* Live Purchase Batch Breakdown & Remaining Stock Costing */}
+      {product.batchSummary && product.batchSummary.batches && product.batchSummary.batches.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-indigo-600" />
               <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Batch Purchase & Cost Evolution History
+                📦 Purchase Batches, Remaining Stock & Profit Breakdown
               </h2>
             </div>
-            <span className="text-[11px] text-slate-400">
-              {product.costHistory.length} Cost Records
-            </span>
+            <div className="flex items-center gap-2">
+              {product.batchSummary.hasMultipleCostTiers && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                  ⚖️ Old + New Cost Rates Active
+                </span>
+              )}
+              <Link
+                href="/reports/costing-profitability"
+                className="text-[11px] font-bold text-blue-600 hover:text-blue-700 underline"
+              >
+                Open Full Costing & Loss Tracker →
+              </Link>
+            </div>
+          </div>
+
+          {/* Visual Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold text-slate-500">🧮 Blended Avg Cost (WAC)</p>
+              <p className="mt-1 text-base font-black text-blue-700 font-mono">
+                Rs {Number(product.batchSummary.blendedWac || 0).toLocaleString()}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Across {product.batchSummary.currentStock} {product.uom || "pcs"} in stock
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold text-slate-500">🏷️ Current Selling Price</p>
+              <p className="mt-1 text-base font-black text-slate-900 font-mono">
+                Rs {Number(product.batchSummary.sellingPrice || 0).toLocaleString()}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Latest Buy: Rs {Number(product.batchSummary.latestPurchaseCost || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className={`rounded-xl border p-3 ${
+              product.batchSummary.avgProfitPerUnit >= 0
+                ? "border-emerald-200 bg-emerald-50/60"
+                : "border-rose-200 bg-rose-50/70"
+            }`}>
+              <p className="text-[11px] font-semibold text-slate-600">📈 Avg Profit / Unit</p>
+              <p className={`mt-1 text-base font-black font-mono ${
+                product.batchSummary.avgProfitPerUnit >= 0 ? "text-emerald-700" : "text-rose-700"
+              }`}>
+                Rs {Number(product.batchSummary.avgProfitPerUnit || 0).toLocaleString()}
+              </p>
+              <p className="text-[10px] font-semibold text-slate-600">
+                Margin: {Number(product.batchSummary.avgMarginPct || 0).toFixed(1)}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+              <p className="text-[11px] font-semibold text-indigo-700">💰 Potential Stock Profit</p>
+              <p className="mt-1 text-base font-black text-indigo-800 font-mono">
+                Rs {Number(product.batchSummary.totalPotentialProfit || 0).toLocaleString()}
+              </p>
+              <p className="text-[10px] text-indigo-600">
+                Stock Cost Value: Rs {Number(product.batchSummary.totalRemainingValue || 0).toLocaleString()}
+              </p>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] uppercase font-bold text-slate-500">
                 <tr>
-                  <th className="py-2.5 px-3">Date / Bill #</th>
-                  <th className="py-2.5 px-3 text-right">Inward Qty</th>
-                  <th className="py-2.5 px-3 text-right">Previous Cost</th>
-                  <th className="py-2.5 px-3 text-right">New Buying Cost</th>
-                  <th className="py-2.5 px-3 text-right">Blended WAC</th>
-                  <th className="py-2.5 px-3 text-right">Selling Price</th>
-                  <th className="py-2.5 px-3 text-right">Batch Margin</th>
+                  <th className="py-2.5 px-3">Date / Purchase Bill</th>
+                  <th className="py-2.5 px-3 text-right">Inward</th>
+                  <th className="py-2.5 px-3 text-right">Sold</th>
+                  <th className="py-2.5 px-3 text-right">Remaining</th>
+                  <th className="py-2.5 px-3 text-right">Batch Cost</th>
+                  <th className="py-2.5 px-3 text-right">Profit / Unit</th>
+                  <th className="py-2.5 px-3 text-right">Margin</th>
+                  <th className="py-2.5 px-3 text-right">Remaining Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
-                {product.costHistory.map((ch: any, cIdx: number) => {
-                  const newCost = Number(ch.newPurchaseCost || ch.previousCost || 0);
-                  const prevCost = Number(ch.previousCost || newCost);
-                  const sell = Number(ch.newSellingPrice || ch.sellingPrice || 0);
-                  const margin = sell > 0 ? ((sell - newCost) / sell) * 100 : 0;
-                  const costDiff = newCost - prevCost;
-
-                  return (
-                    <tr key={cIdx} className="hover:bg-slate-50/60 transition">
-                      <td className="py-2.5 px-3 font-sans">
-                        <span className="font-bold text-slate-900">{ch.purchaseNumber || "PUR-INIT"}</span>
-                        <span className="block text-[10px] text-slate-400">
-                          {new Date(ch.date).toLocaleDateString()}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-800">
-                        {Number(ch.quantity || 1)} {product.uom || "pcs"}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-slate-500">
-                        Rs {prevCost.toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold">
-                        <span className={costDiff > 0 ? "text-amber-700" : costDiff < 0 ? "text-emerald-700" : "text-slate-900"}>
-                          Rs {newCost.toLocaleString()}
-                        </span>
-                        {costDiff !== 0 && (
-                          <span className={`block text-[9px] ${costDiff > 0 ? "text-amber-600" : "text-emerald-600"}`}>
-                            {costDiff > 0 ? `+Rs ${costDiff.toLocaleString()}` : `-Rs ${Math.abs(costDiff).toLocaleString()}`}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-blue-700">
-                        Rs {Math.round(Number(ch.newAverageCost || newCost)).toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900">
-                        Rs {sell.toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          margin >= 15 ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-700"
-                        }`}>
-                          {margin.toFixed(1)}%
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {product.batchSummary.batches.map((b: any) => (
+                  <tr key={b.batchKey} className={`transition ${b.remainingQty > 0 ? "hover:bg-slate-50/60" : "opacity-55 bg-slate-50/40"}`}>
+                    <td className="py-2.5 px-3 font-sans">
+                      <span className="font-bold text-slate-900">{b.purchaseNumber}</span>
+                      <span className="block text-[10px] text-slate-500">
+                        {new Date(b.date).toLocaleDateString()} • {b.supplierName}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-700">
+                      {b.inwardQty} {product.uom || "pcs"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-500">
+                      {b.soldQty}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        b.remainingQty > 0
+                          ? "bg-blue-50 text-blue-700 border border-blue-200"
+                          : "bg-slate-100 text-slate-500"
+                      }`}>
+                        {b.remainingQty} {product.uom || "pcs"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-slate-900">
+                      Rs {Number(b.unitCost).toLocaleString()}
+                    </td>
+                    <td className={`py-2.5 px-3 text-right font-bold ${
+                      b.profitPerUnit >= 0 ? "text-emerald-700" : "text-rose-700"
+                    }`}>
+                      {b.profitPerUnit >= 0 ? "+" : ""}Rs {Number(b.profitPerUnit).toLocaleString()}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        b.isLossAtCurrentPrice
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : b.marginPct >= 15
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                      }`}>
+                        {Number(b.marginPct).toFixed(1)}%
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-indigo-700">
+                      {b.remainingQty > 0 ? `Rs ${Number(b.potentialProfit).toLocaleString()}` : "—"}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -6,6 +6,7 @@ import {
   storeAddProductAudit,
   storeGetProductAudits,
 } from "@/lib/fallbackStore";
+import { computeProductBatchBreakdown, extractPurchaseReturnsMap } from "@/lib/batchCosting";
 
 export type HsCodeSource = "PRODUCT" | "CATEGORY" | "ORGANIZATION" | "MISSING";
 
@@ -462,6 +463,8 @@ export async function updateProduct(
 
 export async function getProductById(id: string, businessId?: string) {
   let product: any = null;
+  let purchaseEntries: any[] = [];
+
   try {
     product = await prisma.product.findFirst({
       where: {
@@ -475,8 +478,33 @@ export async function getProductById(id: string, businessId?: string) {
           include: { sale: true },
           orderBy: { sale: { date: "desc" } },
         },
+        purchaseItems: {
+          include: {
+            purchase: {
+              include: { supplier: true },
+            },
+          },
+          orderBy: { purchase: { date: "asc" } },
+        },
       },
     });
+
+    if (product?.purchaseItems) {
+      purchaseEntries = product.purchaseItems
+        .filter((pi: any) => pi.purchase && pi.purchase.status !== "CANCELLED")
+        .map((pi: any) => {
+          const retMap = extractPurchaseReturnsMap(pi.purchase?.notes);
+          return {
+            purchaseId: pi.purchaseId,
+            purchaseNumber: pi.purchase?.purchaseNumber || "PUR",
+            date: pi.purchase?.date || pi.purchase?.createdAt || new Date(),
+            supplierName: pi.purchase?.supplier?.name || "Supplier",
+            unitCost: Number(pi.unitCost || 0),
+            quantity: Number(pi.quantity || 0),
+            returnedQuantity: retMap[id] || 0,
+          };
+        });
+    }
   } catch {
     product = fallbackStore.products.find(
       (p) => p.id === id && (!businessId || !p.businessId || p.businessId === businessId)
@@ -491,6 +519,24 @@ export async function getProductById(id: string, businessId?: string) {
           quantity: s.items.find((i: any) => i.productId === id)?.quantity || 1,
           lineTotal: s.items.find((i: any) => i.productId === id)?.lineTotal || 0,
         }));
+
+      purchaseEntries = (fallbackStore.purchases || [])
+        .filter((pur: any) => (!businessId || pur.businessId === businessId) && pur.status !== "CANCELLED")
+        .flatMap((pur: any) => {
+          const retMap = extractPurchaseReturnsMap(pur.notes);
+          return (pur.items || [])
+            .filter((it: any) => it.productId === id)
+            .map((it: any) => ({
+              purchaseId: pur.id,
+              purchaseNumber: pur.purchaseNumber || "PUR",
+              date: pur.date || pur.createdAt || new Date(),
+              supplierName: pur.supplierName || "Supplier",
+              unitCost: Number(it.unitCost || 0),
+              quantity: Number(it.quantity || 0),
+              returnedQuantity: retMap[id] || 0,
+            }));
+        });
+
       product = {
         ...product,
         category: cat ? { id: cat.id, name: cat.name, defaultHsCode: cat.defaultHsCode } : null,
@@ -501,9 +547,15 @@ export async function getProductById(id: string, businessId?: string) {
 
   if (!product) return null;
 
+  const batchSummary = computeProductBatchBreakdown({
+    product,
+    purchaseEntries,
+  });
+
   const audits = storeGetProductAudits(id);
   return {
     ...product,
+    batchSummary,
     audits,
   };
 }
