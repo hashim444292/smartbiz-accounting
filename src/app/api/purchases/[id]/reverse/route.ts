@@ -274,6 +274,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     ],
   });
 
+  if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(bizId))) {
+    try {
+      await markPurchaseReturnImeis(bizId, { purchaseId: id, imeis: returnedImeis });
+    } catch (imeiErr: any) {
+      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
+    }
+  }
+
   return NextResponse.json({
     success: true,
     data: {

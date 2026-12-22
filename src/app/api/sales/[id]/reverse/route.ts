@@ -276,6 +276,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     });
   }
 
+  if (await isImeiTrackingEnabled(bizId)) {
+    try {
+      if (returnedImeis.length > 0) {
+        await markSaleReturnImeis(bizId, { saleId: id, imeis: returnedImeis });
+      } else if (!returnItems || returnItems.length === 0) {
+        await releaseSaleImeis(bizId, id);
+      }
+    } catch (imeiErr: any) {
+      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
+    }
+  }
+
   return NextResponse.json({
     success: true,
     data: { sale: fbSale, reversalReason: reason, totalReturnAmount, isAllReturned },

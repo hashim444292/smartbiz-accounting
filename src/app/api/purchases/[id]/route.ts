@@ -272,7 +272,11 @@ export async function DELETE(
     }
 
     if (await isImeiTrackingEnabled(businessId)) {
-      await removePurchaseImeis(businessId, id);
+      try {
+        await removePurchaseImeis(businessId, id);
+      } catch (imeiErr: any) {
+        return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
+      }
     }
 
     if (fbPurchase.supplierId && Number(fbPurchase.remainingAmount || 0) > 0) {

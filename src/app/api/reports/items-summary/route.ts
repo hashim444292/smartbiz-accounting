@@ -95,7 +95,13 @@ export async function GET(req: NextRequest) {
       const bal = op + inQty - outQty;
 
       const normalizedName = (prod.name || "").trim().toLowerCase();
-      const existing = group.items.find((it: any) => it.description.trim().toLowerCase() === normalizedName);
+      const prodSku = (prod.sku || "").trim().toLowerCase();
+      const existing = group.items.find((it: any) => {
+        const itSku = (it.sku || "").trim().toLowerCase();
+        if (prodSku && itSku) return prodSku === itSku;
+        if (!prodSku && !itSku) return it.description.trim().toLowerCase() === normalizedName;
+        return false;
+      });
       if (existing) {
         existing.op += op;
         existing.in += inQty;
