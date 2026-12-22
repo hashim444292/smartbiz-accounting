@@ -11,7 +11,8 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function ReceivablesSummaryPage() {
-  const { activeCompany } = useAuth();
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -19,7 +20,10 @@ export default function ReceivablesSummaryPage() {
   const fetchReport = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/reports/receivables-summary");
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
+      const res = await fetch("/api/reports/receivables-summary", { headers, cache: "no-store" });
       const json = await res.json();
       if (json.success) setReport(json.data);
     } catch (err) {
@@ -31,7 +35,7 @@ export default function ReceivablesSummaryPage() {
 
   useEffect(() => {
     fetchReport();
-  }, []);
+  }, [activeCompany?.id, effectiveBranchId]);
 
   const handlePrint = () => {
     window.print();

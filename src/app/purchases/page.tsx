@@ -316,9 +316,12 @@ export default function PurchasesPage() {
     }
     setEditSaving(true);
     try {
+      const editHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) editHeaders["x-business-id"] = activeCompany.id;
+      if (activeBranchId) editHeaders["x-branch-id"] = activeBranchId;
       const res = await fetch(`/api/purchases/${editingPurchase.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: editHeaders,
         body: JSON.stringify({
           supplierName: editSupplierName,
           paidAmount: editPaidAmount,

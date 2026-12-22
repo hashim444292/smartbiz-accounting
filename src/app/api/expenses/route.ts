@@ -68,11 +68,11 @@ export async function POST(req: NextRequest) {
     const createdByName = session?.name || body.createdByName || "Farhan Accountant";
 
     const expense = await createAndPostExpense({
+      ...body,
       businessId,
       branchId: effectiveBranchId,
       createdById,
       createdByName,
-      ...body,
     });
 
     return NextResponse.json({ success: true, data: expense });

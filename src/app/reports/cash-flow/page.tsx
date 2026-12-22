@@ -11,7 +11,8 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function CashFlowPage() {
-  const { activeCompany, user } = useAuth();
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -19,7 +20,10 @@ export default function CashFlowPage() {
     async function loadCF() {
       setLoading(true);
       try {
-        const res = await fetch("/api/dashboard");
+        const headers: Record<string, string> = {};
+        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+        if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
+        const res = await fetch("/api/dashboard", { headers, cache: "no-store" });
         const json = await res.json();
         if (json.success) setData(json.data);
       } catch (e) {
@@ -29,7 +33,7 @@ export default function CashFlowPage() {
       }
     }
     loadCF();
-  }, []);
+  }, [activeCompany?.id, effectiveBranchId]);
 
   if (loading) {
     return (

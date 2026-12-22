@@ -10,24 +10,30 @@ export async function GET(req: NextRequest) {
   const startParam = searchParams.get("start");
   const endParam = searchParams.get("end");
 
-  const startDate = startParam ? new Date(startParam) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const endDate = endParam ? new Date(endParam) : new Date();
+  const now = new Date();
+  const startDate = startParam
+    ? (() => { const [y, m, d] = startParam.split("-").map(Number); return new Date(y, m - 1, d, 0, 0, 0, 0); })()
+    : new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  const endDate = endParam
+    ? (() => { const [y, m, d] = endParam.split("-").map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999); })()
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
+  const businessId = await getActiveBusinessId(req);
   try {
-    const businessId = await getActiveBusinessId(req);
     const report = await getItemsSummaryReport(businessId, startDate, endDate);
     return NextResponse.json({ success: true, data: report });
   } catch (error: any) {
-    // Fallback store calculation
+    // Fallback store calculation (tenant-isolated)
     const categoryMap = new Map<string, any>();
     let grandOp = 0;
     let grandIn = 0;
     let grandOut = 0;
     let grandBal = 0;
 
-    for (const prod of fallbackStore.products) {
-      const cat = fallbackStore.categories.find((c) => c.id === prod.categoryId);
-      const catName = cat?.name || "MIX MOBILE";
+    const compProducts = fallbackStore.products.filter((p) => p.businessId === businessId && p.isActive !== false);
+    for (const prod of compProducts) {
+      const cat = fallbackStore.categories.find((c) => c.id === prod.categoryId && c.businessId === businessId);
+      const catName = cat?.name || "General Category";
 
       if (!categoryMap.has(catName)) {
         categoryMap.set(catName, {
@@ -40,7 +46,9 @@ export async function GET(req: NextRequest) {
       const group = categoryMap.get(catName)!;
 
       // Filter transactions
-      const txs = (fallbackStore.inventoryTransactions || []).filter((t) => t.productId === prod.id);
+      const txs = (fallbackStore.inventoryTransactions || []).filter(
+        (t) => t.productId === prod.id && (!t.businessId || t.businessId === businessId)
+      );
       
       const openingTxs = txs.filter((t) => t.type === "OPENING");
       const baselineOpening = Math.max(

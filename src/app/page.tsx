@@ -66,7 +66,7 @@ type TableLayoutMode = "table" | "cards";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, activeCompany, isInspectingClient, isLoading, switchBranch, isBranchLocked } = useAuth();
+  const { user, activeCompany, isInspectingClient, isLoading, switchBranch, isBranchLocked, activeBranchId } = useAuth();
   const { t, language } = useLanguage();
   const isFbrInvoicingOnly = activeCompany?.packageType === "FBR_INVOICING_ONLY";
   const isAccountingOnly =
@@ -122,6 +122,7 @@ export default function DashboardPage() {
       const end = range.endDate.toISOString();
       const headers: Record<string, string> = {};
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (activeBranchId) headers["x-branch-id"] = activeBranchId;
 
       const json = await smartFetch(`/api/dashboard?start=${start}&end=${end}`, {
         headers,
@@ -140,7 +141,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchMetrics(true);
-  }, [range.startDate, range.endDate, activeCompany?.id]);
+  }, [range.startDate, range.endDate, activeCompany?.id, activeBranchId]);
 
   // Real-time silent auto-sync for dashboard metrics across tabs and mutations
   useAutoSync((opts) => {
@@ -150,9 +151,12 @@ export default function DashboardPage() {
   const handleRetryFbr = async (invoiceId: string) => {
     setRetryingId(invoiceId);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (activeBranchId) headers["x-branch-id"] = activeBranchId;
       const res = await fetch("/api/compliance/fbr", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ action: "retry", invoiceId }),
       });
       const resData = await res.json();
@@ -1392,11 +1396,11 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
                       <span>{t("Receivables", "واجب الوصول")}:</span>
-                      <strong className="text-indigo-600 dark:text-indigo-400 font-mono">Rs {Number(data?.receivablesTotal || 0).toLocaleString()}</strong>
+                      <strong className="text-indigo-600 dark:text-indigo-400 font-mono">Rs {Number(data?.totalReceivables ?? data?.receivablesTotal ?? 0).toLocaleString()}</strong>
                     </div>
                     <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
                       <span>{t("Payables", "واجب الادا")}:</span>
-                      <strong className="text-rose-600 dark:text-rose-400 font-mono">Rs {Number(data?.payablesTotal || 0).toLocaleString()}</strong>
+                      <strong className="text-rose-600 dark:text-rose-400 font-mono">Rs {Number(data?.totalPayables ?? data?.payablesTotal ?? 0).toLocaleString()}</strong>
                     </div>
                   </div>
 
@@ -1885,7 +1889,7 @@ export default function DashboardPage() {
                       <div>
                         <span className="text-[10px] text-slate-400 dark:text-slate-500 block">{isAccountingOnly ? t("Tax Amount:", "ٹیکس:") : t("Tax (18% / 3%):", "ٹیکس (18% / 3%):")}</span>
                         <strong className="text-indigo-600 dark:text-indigo-400 font-mono">
-                          Rs {Number((inv.salesTax || 0) + (inv.furtherTax || 0)).toLocaleString()}
+                          Rs {(Number(inv.salesTax || 0) + Number(inv.furtherTax || 0)).toLocaleString()}
                         </strong>
                       </div>
                     </div>
@@ -1986,7 +1990,7 @@ export default function DashboardPage() {
                           Rs {Number(inv.subtotal || 0).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 font-mono text-indigo-600 dark:text-indigo-400 tabular-nums whitespace-nowrap font-semibold">
-                          Rs {Number((inv.salesTax || 0) + (inv.furtherTax || 0)).toLocaleString()}
+                          Rs {(Number(inv.salesTax || 0) + Number(inv.furtherTax || 0)).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                           Rs {Number(inv.totalAmount || 0).toLocaleString()}

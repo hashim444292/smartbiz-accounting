@@ -24,7 +24,8 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function MonthlyClosingPage() {
-  const { activeCompany, user } = useAuth();
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -35,7 +36,10 @@ export default function MonthlyClosingPage() {
   const fetchClosing = async (y: number, m: number) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/reports/monthly-closing?year=${y}&month=${m}`);
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
+      const res = await fetch(`/api/reports/monthly-closing?year=${y}&month=${m}`, { headers, cache: "no-store" });
       const json = await res.json();
       if (json.success) setReport(json.data);
     } catch (err) {
@@ -47,7 +51,7 @@ export default function MonthlyClosingPage() {
 
   useEffect(() => {
     fetchClosing(year, month);
-  }, [year, month]);
+  }, [year, month, activeCompany?.id, effectiveBranchId]);
 
   const handleClosePeriod = async () => {
     if (!confirm(`Are you sure you want to CLOSE and LOCK ${report?.periodName}? Transactions in this period will become read-only.`)) {
@@ -55,9 +59,11 @@ export default function MonthlyClosingPage() {
     }
     setLocking(true);
     try {
+      const postHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) postHeaders["x-business-id"] = activeCompany.id;
       const res = await fetch("/api/reports/monthly-closing", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: postHeaders,
         body: JSON.stringify({
           action: "CLOSE",
           year,
@@ -84,9 +90,11 @@ export default function MonthlyClosingPage() {
     if (!reason) return;
     setLocking(true);
     try {
+      const postHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) postHeaders["x-business-id"] = activeCompany.id;
       const res = await fetch("/api/reports/monthly-closing", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: postHeaders,
         body: JSON.stringify({
           action: "REOPEN",
           year,

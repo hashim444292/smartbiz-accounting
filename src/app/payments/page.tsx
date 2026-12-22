@@ -99,7 +99,6 @@ export default function PaymentsPage() {
 
       const query = effectiveBranch ? `?branchId=${effectiveBranch}` : "?branchId=all";
 
-      invalidateCache("/api/payments");
       const payJson = await smartFetch(`/api/payments${query}`, { headers, ttlMs: 0, skipCache: true });
 
       if (payJson.success) {

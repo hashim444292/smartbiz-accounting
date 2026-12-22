@@ -162,7 +162,7 @@ export async function GET(req: NextRequest) {
     const paymentsReceived = Math.max(paymentReceipts, directSalesCollected);
 
     const paymentDisbursements = payments
-      .filter((p) => p.type === "PAYMENT" || (p.partyType === "SUPPLIER" && Number(p.amount || 0) > 0))
+      .filter((p) => p.type === "DISBURSEMENT" || p.type === "PAYMENT" || (p.partyType === "SUPPLIER" && Number(p.amount || 0) > 0))
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const directPurchasesPaid = purchases.reduce((sum, p) => sum + Number(p.paidAmount || 0), 0);
     const paymentsMade = Math.max(paymentDisbursements, directPurchasesPaid);
@@ -201,9 +201,9 @@ export async function GET(req: NextRequest) {
       });
 
       const sTotal = mSales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
-      const tTotal = mSales.reduce((sum, s) => sum + Number((s.salesTax || 0) + (s.furtherTax || 0) + (s.extraTax || 0)), 0);
+      const tTotal = mSales.reduce((sum, s) => sum + Number(s.salesTax || 0) + Number(s.furtherTax || 0) + Number(s.extraTax || 0), 0);
       const fbrTotal = mSales
-        .filter((s) => s.fbrInvoiceNumber || s.fbrStatus === "VALID" || s.fbrStatus === "VERIFIED" || s.fbrStatus === "SUBMITTED")
+        .filter((s) => s.fbrInvoiceNumber || s.fbrStatus === "SUCCESS" || s.fbrStatus === "VALID" || s.fbrStatus === "VERIFIED" || s.fbrStatus === "SUBMITTED")
         .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
 
       monthlyTrends.push({
@@ -220,7 +220,7 @@ export async function GET(req: NextRequest) {
     const nowMidnight = new Date(todayStr).getTime();
 
     const reminders: any[] = [];
-    for (const s of sales.filter((s) => Number(s.remainingAmount || 0) > 0 && s.paymentStatus !== "PAID")) {
+    for (const s of sales.filter((s) => s.status !== "CANCELLED" && Number(s.remainingAmount || 0) > 0 && s.paymentStatus !== "PAID")) {
       const cust = customers.find((c) => c.id === s.customerId) || s.customer;
       const custBal = cust?.currentBalance || 0;
       if (s.customerId && Number(custBal) <= 0) continue;

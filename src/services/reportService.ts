@@ -188,12 +188,12 @@ export async function getDashboardMetrics(businessId: string, range?: DateRange)
 }
 
 export async function getDailyReport(businessId: string, targetDate: Date) {
-  const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-  const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
+  const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
+  const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
 
-  // Sales
+  // Sales (exclude CANCELLED / DRAFT from daily items/count)
   const sales = await prisma.sale.findMany({
-    where: { businessId, date: { gte: startOfDay, lte: endOfDay } },
+    where: { businessId, status: "POSTED", date: { gte: startOfDay, lte: endOfDay } },
     include: { items: true },
     orderBy: { date: "asc" },
   });
@@ -1054,8 +1054,9 @@ export async function getProfitLossReport(params: ProfitLossReportParams): Promi
   const { businessId, branchId } = params;
 
   const now = new Date();
-  const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
-  const defaultEnd = now.toISOString().split("T")[0];
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const defaultStart = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-01`;
+  const defaultEnd = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 
   const startDate = params.startDate || defaultStart;
   const endDate = params.endDate || defaultEnd;
@@ -1140,11 +1141,24 @@ export async function getProfitLossReport(params: ProfitLossReportParams): Promi
 
   for (const s of sales) {
     if (s.status === "CANCELLED") {
-      salesReturnsDec = salesReturnsDec.add(toDecimal(s.totalAmount));
-    } else {
-      grossSalesDec = grossSalesDec.add(toDecimal(s.totalAmount));
-      activeSalesCount++;
-      for (const item of s.items || []) {
+      // Cancelled sales are excluded from grossSales, so do NOT subtract them a second time as returns.
+      // Only actual partial-return amounts recorded in returnHistory are deducted from grossSales.
+      continue;
+    }
+    if (s.status !== "POSTED") continue;
+    grossSalesDec = grossSalesDec.add(toDecimal(s.totalAmount));
+    activeSalesCount++;
+    if (typeof s.notes === "string" && s.notes.includes("returnHistory")) {
+      try {
+        const parsedNotes = JSON.parse(s.notes);
+        if (Array.isArray(parsedNotes?.returnHistory)) {
+          for (const ret of parsedNotes.returnHistory) {
+            salesReturnsDec = salesReturnsDec.add(toDecimal(ret.totalReturnAmount || ret.returnAmount || 0));
+          }
+        }
+      } catch {}
+    }
+    for (const item of s.items || []) {
         const qty = toDecimal(item.quantity);
         unitsSoldDec = unitsSoldDec.add(qty);
         let unitCost = toDecimal(item.costPrice);
@@ -1174,7 +1188,6 @@ export async function getProfitLossReport(params: ProfitLossReportParams): Promi
           });
         }
       }
-    }
   }
 
   // Auto-sync with General Ledger Account 5020 (The authoritative financial accounting head)

@@ -13,7 +13,8 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function WeeklyReportPage() {
-  const { activeCompany, user } = useAuth();
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
   const [weeklyTrend, setWeeklyTrend] = useState<any[]>([]);
   const [weeklySales, setWeeklySales] = useState<number>(0);
   const [weeklyPurchases, setWeeklyPurchases] = useState<number>(0);
@@ -27,6 +28,7 @@ export default function WeeklyReportPage() {
       try {
         const headers: Record<string, string> = {};
         if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+        if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
 
         const [salesRes, purchasesRes, expensesRes] = await Promise.all([
           fetch("/api/sales", { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
@@ -36,9 +38,15 @@ export default function WeeklyReportPage() {
 
         const salesList = Array.isArray(salesRes?.data) ? salesRes.data : [];
         const purchasesList = Array.isArray(purchasesRes?.data) ? purchasesRes.data : [];
-        const expensesList = Array.isArray(expensesRes?.data) ? expensesRes.data : [];
+        const expensesList = Array.isArray(expensesRes?.data?.expenses)
+          ? expensesRes.data.expenses
+          : Array.isArray(expensesRes?.data)
+            ? expensesRes.data
+            : [];
 
-        // Build 7-day slots (last 7 days from today)
+        // Build 7-day slots (last 7 days from today, using local calendar dates)
+        const toLocalDateStr = (dt: Date) =>
+          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
         const daysMap: Record<string, { day: string; dateStr: string; sales: number; purchases: number; expenses: number }> = {};
         const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         const today = new Date();
@@ -46,7 +54,7 @@ export default function WeeklyReportPage() {
         for (let i = 6; i >= 0; i--) {
           const d = new Date(today);
           d.setDate(today.getDate() - i);
-          const dateStr = d.toISOString().slice(0, 10);
+          const dateStr = toLocalDateStr(d);
           const dayLabel = `${dayNames[d.getDay()]} (${d.getDate()}/${d.getMonth() + 1})`;
           daysMap[dateStr] = { day: dayLabel, dateStr, sales: 0, purchases: 0, expenses: 0 };
         }
@@ -57,7 +65,8 @@ export default function WeeklyReportPage() {
         let invCount = 0;
 
         salesList.forEach((s: any) => {
-          const sDate = (s.date ? new Date(s.date) : new Date()).toISOString().slice(0, 10);
+          if (s.status === "CANCELLED" || s.status === "DRAFT") return;
+          const sDate = toLocalDateStr(s.date ? new Date(s.date) : new Date());
           if (daysMap[sDate]) {
             const amt = Number(s.totalAmount || 0);
             daysMap[sDate].sales += amt;

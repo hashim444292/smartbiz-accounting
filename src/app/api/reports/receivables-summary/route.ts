@@ -6,15 +6,16 @@ import { fallbackStore } from "@/lib/fallbackStore";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const businessId = await getActiveBusinessId(req);
   try {
-    const businessId = await getActiveBusinessId(req);
     const report = await getReceivablesSummaryReport(businessId);
     return NextResponse.json({ success: true, data: report });
   } catch (error: any) {
     let totalDebit = 0;
     let totalCredit = 0;
 
-    const items = fallbackStore.customers.map((c, index) => {
+    const compCustomers = fallbackStore.customers.filter((c) => c.businessId === businessId && c.isActive !== false);
+    const items = compCustomers.map((c, index) => {
       const bal = Number(c.currentBalance || 0);
       const debitAmt = bal > 0 ? bal : 0;
       const creditAmt = bal < 0 ? Math.abs(bal) : 0;

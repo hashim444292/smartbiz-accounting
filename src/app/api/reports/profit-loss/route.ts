@@ -94,12 +94,22 @@ export async function GET(req: NextRequest) {
     for (const s of compSales) {
       const saleDate = new Date(s.date);
       if (saleDate >= startDateTime && saleDate <= endDateTime) {
-        if (s.status === "CANCELLED") {
-          salesReturnsDec = salesReturnsDec.add(toDecimal(s.totalAmount || 0));
-        } else {
-          grossSalesDec = grossSalesDec.add(toDecimal(s.totalAmount || 0));
-          activeSalesCount++;
-          for (const item of s.items || []) {
+        if (s.status === "CANCELLED" || (s.status && s.status !== "POSTED")) {
+          continue;
+        }
+        grossSalesDec = grossSalesDec.add(toDecimal(s.totalAmount || 0));
+        activeSalesCount++;
+        if (typeof s.notes === "string" && s.notes.includes("returnHistory")) {
+          try {
+            const parsedNotes = JSON.parse(s.notes);
+            if (Array.isArray(parsedNotes?.returnHistory)) {
+              for (const ret of parsedNotes.returnHistory) {
+                salesReturnsDec = salesReturnsDec.add(toDecimal(ret.totalReturnAmount || ret.returnAmount || 0));
+              }
+            }
+          } catch {}
+        }
+        for (const item of s.items || []) {
             const qty = toDecimal(item.quantity || 0);
             unitsSoldDec = unitsSoldDec.add(qty);
             let unitCost = toDecimal(item.costPrice || 0);
@@ -129,7 +139,6 @@ export async function GET(req: NextRequest) {
               });
             }
           }
-        }
       }
     }
 

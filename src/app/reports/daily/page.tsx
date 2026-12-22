@@ -12,15 +12,21 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function DailyReportPage() {
-  const { activeCompany, user } = useAuth();
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
+  const nowLocal = new Date();
+  const localToday = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, "0")}-${String(nowLocal.getDate()).padStart(2, "0")}`;
+  const [date, setDate] = useState(localToday);
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchDaily = async (targetDate: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/reports/daily?date=${targetDate}`);
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
+      const res = await fetch(`/api/reports/daily?date=${targetDate}`, { headers, cache: "no-store" });
       const json = await res.json();
       if (json.success) setReport(json.data);
     } catch (err) {
@@ -32,7 +38,7 @@ export default function DailyReportPage() {
 
   useEffect(() => {
     fetchDaily(date);
-  }, [date]);
+  }, [date, activeCompany?.id, effectiveBranchId]);
 
   if (loading && !report) {
     return (

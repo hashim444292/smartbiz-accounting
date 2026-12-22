@@ -13,7 +13,7 @@ import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 type DatePreset = "TODAY" | "THIS_WEEK" | "THIS_MONTH" | "LAST_MONTH" | "LAST_30_DAYS" | "YTD" | "ALL_TIME" | "CUSTOM";
 
 export default function ProfitLossPage() {
-  const { activeCompany, user } = useAuth();
+  const { activeCompany, user, activeBranchId } = useAuth();
 
   const getTodayStr = () => {
     const d = new Date();
@@ -76,12 +76,15 @@ export default function ProfitLossPage() {
   const fetchPL = useCallback(async (start = startDate, end = endDate) => {
     setIsRefreshing(true);
     try {
-      const res = await fetch(`/api/reports/profit-loss?startDate=${start}&endDate=${end}`);
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      if (activeBranchId) headers["x-branch-id"] = activeBranchId;
+      const res = await fetch(`/api/reports/profit-loss?startDate=${start}&endDate=${end}`, { headers, cache: "no-store" });
       const json = await res.json();
       if (json.success) {
         setData(json.data);
       } else {
-        const fallbackRes = await fetch("/api/dashboard");
+        const fallbackRes = await fetch("/api/dashboard", { headers, cache: "no-store" });
         const fallbackJson = await fallbackRes.json();
         if (fallbackJson.success) setData(fallbackJson.data);
       }
@@ -91,7 +94,7 @@ export default function ProfitLossPage() {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, activeCompany?.id, activeBranchId]);
 
   useEffect(() => {
     fetchPL(startDate, endDate);

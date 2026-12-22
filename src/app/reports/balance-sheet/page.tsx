@@ -13,14 +13,19 @@ import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function BalanceSheetPage() {
   const { t } = useLanguage();
-  const { activeCompany, user } = useAuth();
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadBS() {
+      setLoading(true);
       try {
-        const res = await fetch("/api/dashboard");
+        const headers: Record<string, string> = {};
+        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+        if (effectiveBranchId) headers["x-branch-id"] = effectiveBranchId;
+        const res = await fetch("/api/dashboard", { headers, cache: "no-store" });
         const json = await res.json();
         if (json.success) setData(json.data);
       } catch (err) {
@@ -30,7 +35,7 @@ export default function BalanceSheetPage() {
       }
     }
     loadBS();
-  }, []);
+  }, [activeCompany?.id, effectiveBranchId]);
 
   if (loading) {
     return (

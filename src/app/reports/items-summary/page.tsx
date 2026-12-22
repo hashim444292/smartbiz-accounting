@@ -10,11 +10,12 @@ import { ReportPrintHeader } from "@/components/reports/ReportPrintHeader";
 import { ReportPrintFooter } from "@/components/reports/ReportPrintFooter";
 
 export default function ItemsSummaryPage() {
-  const { activeCompany } = useAuth();
-  const [startDate, setStartDate] = useState(
-    new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0]
-  );
-  const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
+  const { activeCompany, user, activeBranchId, isBranchLocked } = useAuth();
+  const effectiveBranchId = isBranchLocked ? (user?.branchId || "") : (activeBranchId || "");
+  const nowLocal = new Date();
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const [startDate, setStartDate] = useState(`${nowLocal.getFullYear()}-${pad2(nowLocal.getMonth() + 1)}-01`);
+  const [endDate, setEndDate] = useState(`${nowLocal.getFullYear()}-${pad2(nowLocal.getMonth() + 1)}-${pad2(nowLocal.getDate())}`);
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,6 +28,7 @@ export default function ItemsSummaryPage() {
           "Cache-Control": "no-cache",
           Pragma: "no-cache",
           ...(activeCompany?.id ? { "x-business-id": activeCompany.id } : {}),
+          ...(effectiveBranchId ? { "x-branch-id": effectiveBranchId } : {}),
         },
       });
       const json = await res.json();
@@ -40,7 +42,7 @@ export default function ItemsSummaryPage() {
 
   useEffect(() => {
     fetchReport();
-  }, [startDate, endDate, activeCompany?.id]);
+  }, [startDate, endDate, activeCompany?.id, effectiveBranchId]);
 
   const handlePrint = () => {
     window.print();

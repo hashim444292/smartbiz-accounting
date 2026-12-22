@@ -655,26 +655,27 @@ export default function SalesPage() {
     return matchesSearch && matchesCustomer && matchesStatus && matchesDate;
   });
 
-  // Calculate Summary metrics on filtered data
+  // Calculate Summary metrics on filtered active (non-cancelled) data
+  const activeFilteredSales = useMemo(() => filteredSales.filter((s) => s.status !== "CANCELLED"), [filteredSales]);
   const totalInvoices = filteredSales.length;
   const filteredTotalGross = useMemo(
-    () => filteredSales.reduce((a, s) => a + Number(s.totalAmount || 0), 0),
-    [filteredSales]
+    () => activeFilteredSales.reduce((a, s) => a + Number(s.totalAmount || 0), 0),
+    [activeFilteredSales]
   );
   const filteredTotalNet = useMemo(
     () =>
-      filteredSales.reduce((a, s) => {
+      activeFilteredSales.reduce((a, s) => {
         const gross = Number(s.totalAmount || 0);
         const ret = Number(s.totalReturnedAmount || 0);
         return a + Math.max(0, gross - ret);
       }, 0),
-    [filteredSales]
+    [activeFilteredSales]
   );
   const filteredTotalReturns = useMemo(
-    () => filteredSales.reduce((a, s) => a + Number(s.totalReturnedAmount || 0), 0),
-    [filteredSales]
+    () => activeFilteredSales.reduce((a, s) => a + Number(s.totalReturnedAmount || 0), 0),
+    [activeFilteredSales]
   );
-  const filteredTotalPaid = useMemo(() => filteredSales.reduce((a, s) => a + Number(s.paidAmount || 0), 0), [filteredSales]);
+  const filteredTotalPaid = useMemo(() => activeFilteredSales.reduce((a, s) => a + Number(s.paidAmount || 0), 0), [activeFilteredSales]);
   const paidCount = filteredSales.filter((s) => s.paymentStatus === "PAID").length;
   const partialCount = filteredSales.filter((s) => s.paymentStatus === "PARTIAL").length;
   const unpaidCount = filteredSales.filter((s) => s.paymentStatus === "UNPAID").length;
