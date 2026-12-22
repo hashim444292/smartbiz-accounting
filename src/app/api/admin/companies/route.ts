@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
           subscriptionStatus: (c as any).subscriptionStatus || "ACTIVE",
           paymentStatus: c.paymentStatus || "UNPAID",
           canCreateBranches: Boolean((c as any).canCreateBranches),
-          packageType: (c as any).packageType || "FULL_SUITE",
+          packageType: fbrMap["software_package_type"] || (c as any).packageType || "FULL_SUITE",
           integrationType: fbrIntegrationType,
           fbrToken,
           fbrEnv,

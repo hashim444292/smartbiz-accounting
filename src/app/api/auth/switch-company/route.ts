@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
       sameSite: "lax",
       secure: isProd,
     });
+    response.cookies.delete("sb_active_branch_id");
 
     response.cookies.set("sb_auth_token", newToken, {
       path: "/",

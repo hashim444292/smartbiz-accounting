@@ -10,16 +10,19 @@ function isPlatformAdminRole(role?: string | null): boolean {
 
 function isPosEnabledBusiness(biz: any): boolean {
   if (!biz) return false;
-  if (biz.packageType === "ACCOUNTING_ONLY") return false;
-  if (biz.integrationType === "DIGITAL_INVOICING" || biz.fbrIntegrationType === "DIGITAL_INVOICING") return false;
-  return (
-    biz.integrationType === "TIER1_POS" ||
-    biz.integrationType === "BOTH" ||
-    biz.fbrIntegrationType === "TIER1_POS" ||
-    biz.fbrIntegrationType === "BOTH" ||
-    biz.packageType === "POS_COMBO" ||
-    biz.packageType === "FULL_SUITE"
-  );
+  const sMap: Record<string, string> = {};
+  if (Array.isArray(biz.settings)) {
+    for (const s of biz.settings) sMap[s.key] = s.value;
+  }
+  const pkgType = sMap["software_package_type"] || biz.packageType || "";
+  if (pkgType === "ACCOUNTING_ONLY") return false;
+  const intType =
+    sMap["fbr_integration_type"] ||
+    biz.integrationType ||
+    biz.fbrIntegrationType ||
+    (sMap["fbr_pos_id"] ? "TIER1_POS" : "DIGITAL_INVOICING");
+  if (intType === "DIGITAL_INVOICING" || intType === "NONE") return false;
+  return intType === "TIER1_POS" || intType === "BOTH";
 }
 
 export const dynamic = "force-dynamic";
@@ -104,7 +107,7 @@ export async function PUT(
       if (body.fbrPosId === undefined && body.fbrBearerToken === undefined) return;
       let comp: any = null;
       try {
-        comp = await prisma.business.findUnique({ where: { id: bizId } });
+        comp = await prisma.business.findUnique({ where: { id: bizId }, include: { settings: true } });
       } catch {
         comp = fallbackStore.companies.find((c) => c.id === bizId);
       }

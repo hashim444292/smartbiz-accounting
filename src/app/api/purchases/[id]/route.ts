@@ -4,6 +4,7 @@ import { getActiveBusinessId } from "@/lib/businessHelper";
 import { fallbackStore, storeUpdatePurchase } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { createSafeAuditLog } from "@/lib/auditHelper";
+import { isImeiTrackingEnabled, removePurchaseImeis } from "@/lib/imeiHelper";
 import { enrichPurchase } from "@/services/purchaseService";
 import { Decimal, toDecimal } from "@/lib/decimal";
 
@@ -176,6 +177,10 @@ export async function DELETE(
           );
         }
 
+        if (await isImeiTrackingEnabled(businessId)) {
+          await removePurchaseImeis(businessId, id);
+        }
+
         await prisma.$transaction(async (tx) => {
           // 1. Revert supplier payable balance
           const remaining = toDecimal(existing.remainingAmount);
@@ -209,9 +214,18 @@ export async function DELETE(
           });
           const jes = await tx.journalEntry.findMany({
             where: { businessId, referenceId: id },
-            select: { id: true },
+            include: { lines: true },
           });
           if (jes.length > 0) {
+            for (const je of jes) {
+              for (const line of je.lines) {
+                const netDelta = toDecimal(line.credit).sub(toDecimal(line.debit)).toNumber();
+                await tx.account.update({
+                  where: { id: line.accountId },
+                  data: { balance: { increment: netDelta } },
+                }).catch(() => null);
+              }
+            }
             await tx.journalLine.deleteMany({ where: { journalEntryId: { in: jes.map((j) => j.id) } } });
             await tx.journalEntry.deleteMany({ where: { id: { in: jes.map((j) => j.id) } } });
           }
@@ -257,12 +271,16 @@ export async function DELETE(
       );
     }
 
+    if (await isImeiTrackingEnabled(businessId)) {
+      await removePurchaseImeis(businessId, id);
+    }
+
     if (fbPurchase.supplierId && Number(fbPurchase.remainingAmount || 0) > 0) {
-      const sup = fallbackStore.suppliers.find((s) => s.id === fbPurchase.supplierId);
+      const sup = fallbackStore.suppliers.find((s) => s.id === fbPurchase.supplierId && s.businessId === businessId);
       if (sup) sup.currentBalance = Math.max(0, Number(sup.currentBalance || 0) - Number(fbPurchase.remainingAmount || 0));
     }
     for (const item of fbPurchase.items || []) {
-      const prod = fallbackStore.products.find((p) => p.id === item.productId);
+      const prod = fallbackStore.products.find((p) => p.id === item.productId && p.businessId === businessId);
       if (prod) prod.currentStock = Math.max(0, Number(prod.currentStock || 0) - Number(item.quantity || 0));
     }
     fallbackStore.purchases.splice(idx, 1);

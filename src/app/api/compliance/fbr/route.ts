@@ -269,6 +269,10 @@ export async function POST(req: NextRequest) {
             `FBR Credit Note (${result.cnInvoiceNumber || "Confirmed"}): ${reason}`,
             session?.userId
           );
+          const { isImeiTrackingEnabled, releaseSaleImeis } = await import("@/lib/imeiHelper");
+          if (await isImeiTrackingEnabled(businessId)) {
+            await releaseSaleImeis(businessId, invoiceId).catch(() => {});
+          }
         } catch (returnErr: any) {
           salesReturnResult = {
             success: false,
@@ -338,6 +342,10 @@ export async function POST(req: NextRequest) {
                 `FBR Credit Note (${res.cnInvoiceNumber || "Confirmed"}): ${reason}`,
                 session?.userId
               );
+              const { isImeiTrackingEnabled, releaseSaleImeis } = await import("@/lib/imeiHelper");
+              if (await isImeiTrackingEnabled(businessId)) {
+                await releaseSaleImeis(businessId, id).catch(() => {});
+              }
             } catch (returnErr: any) {
               salesReturnResult = {
                 success: false,

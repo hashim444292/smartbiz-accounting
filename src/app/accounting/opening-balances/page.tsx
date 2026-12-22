@@ -117,6 +117,9 @@ export default function OpeningBalancesPage() {
           setCapitalAmount(Number(d.capital.amount || 0));
           setCapitalDrawings(Number(d.capital.drawings || 0));
           if (d.capital.notes) setCapitalNotes(d.capital.notes);
+          if (Number(d.capital.amount || 0) > 0 || d.hasExistingSetup) {
+            setCapitalManuallyEdited(true);
+          }
         }
         if (d.cashBank && d.cashBank.length > 0) {
           setCashBankList(d.cashBank);
@@ -325,8 +328,9 @@ export default function OpeningBalancesPage() {
         )
       );
 
-      // Invalidate cache across all tabs
+      // Invalidate cache across all tabs and re-hydrate DB IDs
       invalidateCache();
+      await loadOpeningData();
     } catch (err: any) {
       setErrorMessage(err.message || "An error occurred while saving opening balances.");
     } finally {

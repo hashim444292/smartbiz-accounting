@@ -48,7 +48,7 @@ export function SalesReturnModal({
 }: SalesReturnModalProps) {
   const { t, language } = useLanguage();
   const { activeCompany } = useAuth();
-  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
+  const [imeiEnabled, setImeiEnabled] = useState(Boolean(activeCompany?.enableImeiTracking));
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
   const [saleImeis, setSaleImeis] = useState<any[]>([]);
   const [selectedImeis, setSelectedImeis] = useState<string[]>([]);
@@ -94,24 +94,21 @@ export function SalesReturnModal({
       setReturnQtys(initialQtys);
       setSelectedImeis([]);
 
-      if (imeiEnabled) {
-        const headers: Record<string, string> = {};
-        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
-        fetch(`/api/imei?saleId=${encodeURIComponent(sale.id)}&status=SOLD`, { headers, cache: "no-store" })
-          .then((r) => r.json())
-          .then((json) => {
-            if (json.success && Array.isArray(json.data)) {
-              setSaleImeis(json.data);
-            } else {
-              setSaleImeis([]);
-            }
-          })
-          .catch(() => setSaleImeis([]));
-      } else {
-        setSaleImeis([]);
-      }
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      fetch(`/api/imei?saleId=${encodeURIComponent(sale.id)}&status=SOLD`, { headers, cache: "no-store" })
+        .then((r) => r.json())
+        .then((json) => {
+          if (json.success) {
+            setImeiEnabled(Boolean(json.enabled));
+            if (Array.isArray(json.data)) setSaleImeis(json.data);
+          } else {
+            setSaleImeis([]);
+          }
+        })
+        .catch(() => setSaleImeis([]));
     }
-  }, [isOpen, sale, itemRows, imeiEnabled, activeCompany?.id]);
+  }, [isOpen, sale, itemRows, activeCompany?.id]);
 
   const handleQtyChange = (itemId: string, newQty: number, maxQty: number) => {
     const clamped = Math.max(0, Math.min(maxQty, Math.round(newQty * 10000) / 10000));
@@ -230,9 +227,11 @@ export function SalesReturnModal({
     setError(null);
 
     try {
+      const postHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) postHeaders["x-business-id"] = activeCompany.id;
       const res = await fetch(`/api/sales/${sale.id}/reverse`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: postHeaders,
         body: JSON.stringify({
           reason: fullReason,
           items: itemsPayload,

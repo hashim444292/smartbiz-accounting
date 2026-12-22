@@ -60,11 +60,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         );
       }
 
-      if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
-        await markPurchaseReturnImeis(businessId, { purchaseId: id, imeis: returnedImeis });
+      const result = await reversePurchase(id, reason, session.userId, returnItems);
+
+      if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(purchase.businessId))) {
+        await markPurchaseReturnImeis(purchase.businessId, { purchaseId: id, imeis: returnedImeis });
       }
 
-      const result = await reversePurchase(id, reason, session.userId, returnItems);
       return NextResponse.json({
         success: true,
         data: result,
@@ -87,14 +88,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { success: false, error: "Access Denied: You do not have permission to return this purchase." },
       { status: 403 }
     );
-  }
-
-  if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
-    try {
-      await markPurchaseReturnImeis(businessId, { purchaseId: id, imeis: returnedImeis });
-    } catch (imeiErr: any) {
-      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
-    }
   }
 
   // Determine items to return in fallback store

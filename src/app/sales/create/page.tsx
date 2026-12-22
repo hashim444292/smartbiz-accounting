@@ -652,7 +652,9 @@ export default function CreateSalePage() {
         const emptyIdx = prev.findIndex((it) => !it.productId);
         const unitPrice = Number(prod?.sellingPrice || 0);
         const costPrice = Number(prod?.averageCost || prod?.purchasePrice || 0);
-        const prodTaxRate = fbrInvoiceType === "DIGITAL_INVOICING" ? 18 : 0;
+        const prodTaxRate = Number(
+          (prod as any)?.salesTax ?? (fbrInvoiceType === "DIGITAL_INVOICING" ? 18 : 0)
+        );
         const newRow = recalculateItem(
           {
             productId: rec.productId,
@@ -1036,7 +1038,18 @@ export default function CreateSalePage() {
       initialTaxStatus
     );
     setItems([initialItem]);
-  }, [products, orgHsCode, recalculateItem, fbrInvoiceType]);
+    setGlobalImeiInput("");
+    setImeiScanInput({});
+    setScanFeedback(null);
+    const headers: Record<string, string> = {};
+    if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+    fetch("/api/imei?status=IN_STOCK", { headers, cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data)) setInStockImeis(json.data);
+      })
+      .catch(() => {});
+  }, [products, orgHsCode, recalculateItem, fbrInvoiceType, activeCompany?.id]);
 
   // Change payment mode handler
   const handleSetPaymentMode = (mode: PaymentMode) => {
@@ -1110,9 +1123,11 @@ export default function CreateSalePage() {
 
     try {
       setIsSavingCustomer(true);
+      const custHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) custHeaders["x-business-id"] = activeCompany.id;
       const res = await fetch("/api/customers", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: custHeaders,
         body: JSON.stringify({
           name: name,
           businessName: newCustomerForm.businessName.trim() || null,
@@ -1136,9 +1151,10 @@ export default function CreateSalePage() {
       setCustomers((prev) => [createdCust, ...prev]);
       setCustomerId(createdCust.id);
       setCustomerName(createdCust.name);
-      const effStatus = fbrInvoiceType === "DIGITAL_INVOICING" && newCustomerForm.taxStatus === "EXEMPT"
-        ? "REGISTERED"
-        : newCustomerForm.taxStatus;
+      const effStatus: BuyerTaxStatus =
+        fbrInvoiceType === "DIGITAL_INVOICING" && ((createdCust as any).taxStatus === "EXEMPT" || newCustomerForm.taxStatus === "EXEMPT")
+          ? "REGISTERED"
+          : (((createdCust as any).taxStatus as BuyerTaxStatus) || newCustomerForm.taxStatus);
       setBuyerTaxStatus(effStatus);
       handleBuyerTaxStatusChange(effStatus);
       setIsAddCustomerModalOpen(false);
@@ -1573,6 +1589,7 @@ export default function CreateSalePage() {
                   discount: itemDiscPerPiece,
                   taxRate: it.taxRate,
                   hsCode: it.hsCode ? it.hsCode.trim() : (orgHsCode || "5201.0090"),
+                  imeis: isImeiActive && (it.selectedImeis || [])[q] ? [(it.selectedImeis || [])[q]] : [],
                 },
               ],
               overallDiscount: overallDiscPerPiece,
@@ -2161,7 +2178,7 @@ export default function CreateSalePage() {
                     onChange={(e) => {
                       const val = e.target.value;
                       const exact = inStockImeis.find((r) => String(r.imei).toLowerCase() === val.trim().toLowerCase());
-                      if (exact && val.trim().length >= 4) {
+                      if (exact && val.trim().length >= 15) {
                         handleGlobalImeiScan(exact.imei);
                         setGlobalImeiInput("");
                         return;
@@ -2432,7 +2449,7 @@ export default function CreateSalePage() {
                                   onChange={(e) => {
                                     const val = e.target.value;
                                     const exact = productImeis.find((r) => r.imei.toLowerCase() === val.trim().toLowerCase());
-                                    if (exact && !picked.includes(exact.imei) && val.trim().length >= 4) {
+                                    if (exact && !picked.includes(exact.imei) && val.trim().length >= 15) {
                                       const nextPicked = [...picked, exact.imei];
                                       const nextItems = [...items];
                                       const nextQty = Math.max(Number(nextItems[idx].quantity || 0), nextPicked.length);

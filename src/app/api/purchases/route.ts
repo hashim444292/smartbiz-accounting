@@ -25,11 +25,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (branchId) {
-      const branch = await prisma.branch.findUnique({
-        where: { id: branchId },
+      const branch = await prisma.branch.findFirst({
+        where: { id: branchId, businessId },
         select: { id: true, code: true, name: true },
       });
-      const isMainBranch = branch?.code === "MAIN" || branch?.name?.toLowerCase().includes("main");
+      const isMainBranch = branch?.code === "MAIN";
       if (isMainBranch) {
         whereClause.OR = [{ branchId }, { branchId: null }];
       } else {
@@ -58,7 +58,9 @@ export async function GET(req: NextRequest) {
       filtered = filtered.filter((p) => statuses.includes(p.paymentStatus));
     }
     if (branchId) {
-      filtered = filtered.filter((p) => p.branchId === branchId || !p.branchId);
+      const fbBranch = (fallbackStore.branches || []).find((b) => b.id === branchId && b.businessId === businessId);
+      const isFbMain = fbBranch?.code === "MAIN";
+      filtered = filtered.filter((p) => p.branchId === branchId || (isFbMain && !p.branchId));
     }
     const parsedFiltered = filtered.map((p) => enrichPurchase(p));
     return NextResponse.json({ success: true, data: parsedFiltered, branchId, isLockedToBranch, fallback: true });

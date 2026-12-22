@@ -444,7 +444,7 @@ export default function BranchesManagementPage() {
   }
 
   // If company is NOT authorized by Super Admin:
-  if (!canCreateBranches) {
+  if (!isSuperAdmin && !activeCompany?.canCreateBranches) {
     return (
       <div className="space-y-6 max-w-5xl mx-auto py-6">
         <div className="flex items-center gap-3">

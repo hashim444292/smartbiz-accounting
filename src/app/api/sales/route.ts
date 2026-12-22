@@ -25,11 +25,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (branchId) {
-      const branch = await prisma.branch.findUnique({
-        where: { id: branchId },
+      const branch = await prisma.branch.findFirst({
+        where: { id: branchId, businessId },
         select: { id: true, code: true, name: true },
       });
-      const isMainBranch = branch?.code === "MAIN" || branch?.name?.toLowerCase().includes("main");
+      const isMainBranch = branch?.code === "MAIN";
       if (isMainBranch) {
         whereClause.OR = [{ branchId }, { branchId: null }];
       } else {
@@ -117,7 +117,9 @@ export async function GET(req: NextRequest) {
       filtered = filtered.filter((s) => statuses.includes(s.paymentStatus));
     }
     if (branchId) {
-      filtered = filtered.filter((s) => s.branchId === branchId || !s.branchId);
+      const fbBranch = (fallbackStore.branches || []).find((b) => b.id === branchId && b.businessId === businessId);
+      const isFbMain = fbBranch?.code === "MAIN";
+      filtered = filtered.filter((s) => s.branchId === branchId || (isFbMain && !s.branchId));
     }
     const parsedFiltered = filtered.map((s) => {
       let cust = s.customer;
@@ -200,32 +202,52 @@ export async function POST(req: NextRequest) {
     const createdByName = session?.name || body.createdByName || "Muhammad Hanif";
 
     if (body.bulk === true && Array.isArray(body.invoices)) {
-      const results: any[] = [];
-      for (const inv of body.invoices) {
-        if (!body.bulk && body.invoiceType !== "DIGITAL_INVOICING" && (await isImeiTrackingEnabled(businessId))) {
-      for (let i = 0; i < (body.items || []).length; i++) {
-        const it = body.items[i];
-        const qty = Number(it.quantity || 0);
-        const parsed = parseImeiInput(it.imeis || it.selectedImeis);
-        if (parsed.length !== qty) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: `Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`,
-            },
-            { status: 400 }
-          );
+      const imeiEnabled = await isImeiTrackingEnabled(businessId);
+      if (imeiEnabled) {
+        for (let invIdx = 0; invIdx < body.invoices.length; invIdx++) {
+          const inv = body.invoices[invIdx];
+          if (inv.invoiceType === "DIGITAL_INVOICING") continue;
+          for (let i = 0; i < (inv.items || []).length; i++) {
+            const it = inv.items[i];
+            const qty = Number(it.quantity || 0);
+            const parsed = parseImeiInput(it.imeis || it.selectedImeis);
+            if (parsed.length !== qty) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  error: `Split Invoice #${invIdx + 1} Item #${i + 1} (${it.productName || "Product"}): ${parsed.length} IMEI(s) selected, but quantity is ${qty}. IMEI selection is mandatory.`,
+                },
+                { status: 400 }
+              );
+            }
+          }
         }
       }
-    }
 
-    const sale = await createAndPostSale({
+      const results: any[] = [];
+      for (const inv of body.invoices) {
+        const sale = await createAndPostSale({
           ...inv,
           businessId,
           branchId: effectiveBranchId,
           createdById,
           createdByName,
         });
+        if (imeiEnabled && inv.invoiceType !== "DIGITAL_INVOICING") {
+          const imeiItems = (inv.items || [])
+            .map((it: any) => ({
+              productId: it.productId,
+              imeis: parseImeiInput(it.imeis || it.selectedImeis),
+            }))
+            .filter((it: any) => it.imeis.length > 0);
+          if (imeiItems.length > 0) {
+            await markSaleImeisSold(businessId, {
+              saleId: sale.id,
+              invoiceNumber: sale.invoiceNumber,
+              items: imeiItems,
+            });
+          }
+        }
         results.push(sale);
       }
       return NextResponse.json({ success: true, data: results, count: results.length });
@@ -376,6 +398,21 @@ export async function POST(req: NextRequest) {
             updatedAt: new Date(),
           };
           fallbackStore.sales.unshift(fallbackSale as any);
+          if ((await isImeiTrackingEnabled(businessId)) && inv.invoiceType !== "DIGITAL_INVOICING") {
+            const imeiItems = (inv.items || [])
+              .map((it: any, iIdx: number) => ({
+                productId: processedItems[iIdx]?.productId || it.productId,
+                imeis: parseImeiInput(it.imeis || it.selectedImeis),
+              }))
+              .filter((it: any) => it.imeis.length > 0);
+            if (imeiItems.length > 0) {
+              await markSaleImeisSold(businessId, {
+                saleId: fallbackSale.id,
+                invoiceNumber: fallbackSale.invoiceNumber,
+                items: imeiItems,
+              });
+            }
+          }
           results.push(fallbackSale);
         }
         return NextResponse.json({ success: true, data: results, count: results.length, fallback: true });

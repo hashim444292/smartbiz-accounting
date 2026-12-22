@@ -393,7 +393,7 @@ export default function CompaniesManagementPage() {
       });
       const data = await res.json();
       if (data.success) {
-        await Promise.all([fetchCompanies(), fetchBillingData()]);
+        await Promise.all([fetchCompanies(), fetchBillingData(), refreshSession()]);
       } else {
         alert(data.error || "Failed to delete company");
       }
@@ -412,7 +412,7 @@ export default function CompaniesManagementPage() {
       });
       const data = await res.json();
       if (data.success) {
-        await Promise.all([fetchCompanies(), fetchBillingData()]);
+        await Promise.all([fetchCompanies(), fetchBillingData(), refreshSession()]);
       } else {
         alert(data.error || "Failed to update branch permission");
       }
@@ -422,6 +422,8 @@ export default function CompaniesManagementPage() {
   };
 
   const openEditModal = (comp: any) => {
+    setFormError(null);
+    setFbrTestMessage(null);
     setSelectedCompany(comp);
     setFormData({
       name: comp.name || "",

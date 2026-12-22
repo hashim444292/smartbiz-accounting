@@ -38,7 +38,7 @@ export default function SaleDetailPage() {
   const printSettings = usePrintSettings();
 
   useEffect(() => {
-    if (activeCompany?.enableImeiTracking && sale?.id) {
+    if (sale?.id) {
       const headers: Record<string, string> = {};
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
       fetch(`/api/imei?saleId=${encodeURIComponent(sale.id)}`, { headers, cache: "no-store" })
@@ -48,7 +48,7 @@ export default function SaleDetailPage() {
         })
         .catch(() => {});
     }
-  }, [activeCompany?.enableImeiTracking, activeCompany?.id, sale?.id]);
+  }, [activeCompany?.id, sale?.id]);
 
   const fetchSale = useCallback(async () => {
     try {

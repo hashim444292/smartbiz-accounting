@@ -93,11 +93,15 @@ export async function PUT(
         }).catch(() => null);
       }
 
-      if (body.enableImeiTracking !== undefined) {
+      if (body.enableImeiTracking !== undefined || body.fbrIntegrationType === "DIGITAL_INVOICING") {
+        const effectiveImei =
+          body.packageType !== "ACCOUNTING_ONLY" && body.fbrIntegrationType === "DIGITAL_INVOICING"
+            ? false
+            : Boolean(body.enableImeiTracking);
         await prisma.appSetting.upsert({
           where: { businessId_key: { businessId: id, key: "enable_imei_tracking" } },
-          update: { value: body.enableImeiTracking ? "true" : "false" },
-          create: { businessId: id, key: "enable_imei_tracking", value: body.enableImeiTracking ? "true" : "false" },
+          update: { value: effectiveImei ? "true" : "false" },
+          create: { businessId: id, key: "enable_imei_tracking", value: effectiveImei ? "true" : "false" },
         }).catch(() => null);
       }
 
@@ -106,7 +110,13 @@ export async function PUT(
       if (body.packageType === "ACCOUNTING_ONLY") {
         await saveFbrConfig(id, {
           token: "",
+          posId: "",
           autoSync: false,
+        }).catch(() => null);
+        await prisma.appSetting.upsert({
+          where: { businessId_key: { businessId: id, key: "fbr_integration_type" } },
+          update: { value: "NONE" },
+          create: { businessId: id, key: "fbr_integration_type", value: "NONE" },
         }).catch(() => null);
       } else if (
         body.fbrToken !== undefined ||
@@ -130,9 +140,12 @@ export async function PUT(
         });
       }
 
-      if (body.enabledModules) {
-        storeUpdateCompany(id, { enabledModules: body.enabledModules });
-      }
+      storeUpdateCompany(id, {
+        ...(body.enabledModules ? { enabledModules: body.enabledModules } : {}),
+        ...(body.canCreateBranches !== undefined ? { canCreateBranches: Boolean(body.canCreateBranches) } : {}),
+        ...(body.packageType !== undefined ? { packageType: body.packageType } : {}),
+        ...(body.enableImeiTracking !== undefined ? { enableImeiTracking: Boolean(body.enableImeiTracking) } : {}),
+      });
 
       // Generate detailed audit diff for Admin / Super Admin activity tracking
       const previous: Record<string, any> = {};

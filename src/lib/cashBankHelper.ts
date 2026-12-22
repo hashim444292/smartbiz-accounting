@@ -229,7 +229,7 @@ export async function reconcileCashBankBalances(
   try {
     const [accounts, payments, openingJournal, expenses] = await Promise.all([
       prismaClient.cashBankAccount.findMany({
-        where: { businessId, isActive: true },
+        where: { businessId },
         orderBy: { createdAt: "asc" },
       }),
       prismaClient.payment.findMany({
@@ -250,8 +250,10 @@ export async function reconcileCashBankBalances(
       strictOpeningFromJournal: true,
     });
 
-    // Synchronize CashBankAccount balances in PostgreSQL
+    // Synchronize active CashBankAccount balances in PostgreSQL
+    const activeIds = new Set(accounts.filter((a: any) => a.isActive !== false).map((a: any) => a.id));
     for (const acc of summary.accounts) {
+      if (!activeIds.has(acc.id)) continue;
       await prismaClient.cashBankAccount.update({
         where: { id: acc.id },
         data: { balance: acc.balance },

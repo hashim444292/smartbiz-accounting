@@ -4,7 +4,7 @@ import { fallbackStore } from "@/lib/fallbackStore";
 import { getSession } from "@/lib/auth";
 import { getActiveBusinessId } from "@/lib/businessHelper";
 import { prisma } from "@/lib/prisma";
-import { isImeiTrackingEnabled, markSaleReturnImeis, parseImeiInput } from "@/lib/imeiHelper";
+import { isImeiTrackingEnabled, markSaleReturnImeis, parseImeiInput, releaseSaleImeis } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -86,11 +86,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         }
       }
 
-      if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
-        await markSaleReturnImeis(businessId, { saleId: id, imeis: returnedImeis });
+      const result = await reverseSale(id, reason, session.userId, returnItems);
+
+      if (await isImeiTrackingEnabled(sale.businessId)) {
+        if (returnedImeis.length > 0) {
+          await markSaleReturnImeis(sale.businessId, { saleId: id, imeis: returnedImeis });
+        } else if (!returnItems || returnItems.length === 0) {
+          await releaseSaleImeis(sale.businessId, id);
+        }
       }
 
-      const result = await reverseSale(id, reason, session.userId, returnItems);
       return NextResponse.json({
         success: true,
         data: result,
@@ -126,14 +131,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { success: false, error: "Credit Notes and Reversals are not permitted for stamped FBR Digital Invoices." },
       { status: 400 }
     );
-  }
-
-  if (returnedImeis.length > 0 && (await isImeiTrackingEnabled(businessId))) {
-    try {
-      await markSaleReturnImeis(businessId, { saleId: id, imeis: returnedImeis });
-    } catch (imeiErr: any) {
-      return NextResponse.json({ success: false, error: imeiErr.message }, { status: 400 });
-    }
   }
 
   // Determine items to return in fallback store

@@ -184,7 +184,10 @@ export function Sidebar({
   } | null>(null);
 
   const fetchTotals = async (skipCache = false) => {
-    if (isPlatformMode || isFbrInvoicingOnly) return;
+    if (isPlatformMode || isFbrInvoicingOnly) {
+      setStockTotals(null);
+      return;
+    }
     try {
       const headers: Record<string, string> = {};
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
@@ -384,7 +387,6 @@ export function Sidebar({
                 return false;
               }
               if (
-                isFbrInvoicingOnly &&
                 item.href === "/branches" &&
                 !activeCompany?.canCreateBranches &&
                 userRole !== "SUPER_ADMIN" &&
@@ -593,7 +595,13 @@ export function Sidebar({
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {isPlatformMode ? "SaaS Multi-Tenant" : isAccountingOnly ? "Accounting Active" : "FBR POS Live"}
+                  {isPlatformMode
+                    ? "SaaS Multi-Tenant"
+                    : isAccountingOnly
+                      ? "Accounting Active"
+                      : activeCompany?.integrationType === "DIGITAL_INVOICING"
+                        ? "FBR Digital Invoicing"
+                        : "FBR POS Live"}
                 </span>
               </div>
               <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">v3.2</span>

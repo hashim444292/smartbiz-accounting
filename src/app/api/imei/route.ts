@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { getActiveBusinessId } from "@/lib/businessHelper";
+import { getActiveBusinessId, getActiveBranchId } from "@/lib/businessHelper";
 import { getImeiRecords, isImeiTrackingEnabled, ImeiStatus } from "@/lib/imeiHelper";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +13,13 @@ export async function GET(req: NextRequest) {
     }
 
     const businessId = await getActiveBusinessId(req);
+    const { branchId: activeBranchId } = await getActiveBranchId(req);
     const enabled = await isImeiTrackingEnabled(businessId);
 
     const { searchParams } = new URL(req.url);
     const productId = searchParams.get("productId") || undefined;
     const status = (searchParams.get("status") as ImeiStatus | null) || undefined;
-    const branchId = searchParams.get("branchId") || undefined;
+    const branchId = searchParams.get("branchId") || activeBranchId || undefined;
     const purchaseId = searchParams.get("purchaseId") || undefined;
     const saleId = searchParams.get("saleId") || undefined;
 

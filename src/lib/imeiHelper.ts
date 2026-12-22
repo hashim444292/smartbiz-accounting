@@ -65,8 +65,8 @@ export async function isImeiTrackingEnabled(businessId: string): Promise<boolean
 
     const pkgType = sMap["software_package_type"] || (biz as any)?.packageType || "";
     const intType = sMap["fbr_integration_type"] || (sMap["fbr_pos_id"] ? "TIER1_POS" : "DIGITAL_INVOICING");
-    const isDi = pkgType !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
-    if (isDi) return false;
+    const isDiOnly = pkgType !== "ACCOUNTING_ONLY" && intType === "DIGITAL_INVOICING";
+    if (isDiOnly) return false;
 
     return sMap[ENABLE_IMEI_KEY] === "true";
   } catch {
@@ -74,8 +74,8 @@ export async function isImeiTrackingEnabled(businessId: string): Promise<boolean
     if (company) {
       const pkgType = company.packageType || "FULL_SUITE";
       const intType = company.integrationType || company.fbrIntegrationType || "DIGITAL_INVOICING";
-      const isDi = pkgType !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
-      if (isDi) return false;
+      const isDiOnly = pkgType !== "ACCOUNTING_ONLY" && intType === "DIGITAL_INVOICING";
+      if (isDiOnly) return false;
       return Boolean(company.enableImeiTracking);
     }
     return memoryImeiFlags.get(businessId) ?? false;
@@ -315,4 +315,53 @@ export async function markSaleReturnImeis(
   }
 
   await writeRegistry(businessId, registry);
+}
+
+/**
+ * Removes all IN_STOCK IMEIs linked to a purchase bill when that bill is deleted.
+ * Blocks deletion if any IMEI from that purchase has already been SOLD.
+ */
+export async function removePurchaseImeis(businessId: string, purchaseId: string): Promise<void> {
+  const registry = await readRegistry(businessId);
+  const linked = registry.filter((r) => r.purchaseId === purchaseId);
+  if (linked.length === 0) return;
+
+  const sold = linked.filter((r) => r.status === "SOLD");
+  if (sold.length > 0) {
+    throw new Error(
+      `Cannot delete purchase bill: ${sold.length} IMEI(s) (${sold.map((s) => s.imei).slice(0, 3).join(", ")}) have already been sold.`
+    );
+  }
+
+  const remaining = registry.filter((r) => r.purchaseId !== purchaseId);
+  await writeRegistry(businessId, remaining);
+}
+
+/**
+ * Restores all SOLD IMEIs linked to a sale invoice back to IN_STOCK
+ * when the sale is deleted, fully reversed, or credited back to inventory.
+ */
+export async function releaseSaleImeis(businessId: string, saleId: string): Promise<void> {
+  const registry = await readRegistry(businessId);
+  const now = new Date().toISOString();
+  let changed = false;
+
+  const updated = registry.map((r) => {
+    if (r.saleId === saleId && r.status === "SOLD") {
+      changed = true;
+      return {
+        ...r,
+        status: "IN_STOCK" as ImeiStatus,
+        lastReturnedSaleId: saleId,
+        saleId: null,
+        invoiceNumber: null,
+        returnedAt: now,
+      };
+    }
+    return r;
+  });
+
+  if (changed) {
+    await writeRegistry(businessId, updated);
+  }
 }

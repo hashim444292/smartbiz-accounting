@@ -259,11 +259,14 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const body = await req.json();
 
   try {
-    const session = await getSession();
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
     const businessId = await getActiveBusinessId(req);
-    const editorId = session?.userId || "usr-2";
-    const editorName = session?.name || "Administrator";
-    const editorEmail = session?.email || "admin@smartbiz.com";
+    const editorId = session.userId;
+    const editorName = session.name || "Administrator";
+    const editorEmail = session.email || "admin@smartbiz.com";
     const editReason = body.editReason || "Invoice details modified by administrator";
 
     const existing = await prisma.sale.findFirst({
@@ -273,6 +276,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
     if (!existing) {
       return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });
+    }
+    if (existing.fbrStatus === "SUCCESS" || Boolean(existing.fbrInvoiceNumber)) {
+      return NextResponse.json(
+        { success: false, error: "Cannot edit an FBR-fiscalized invoice." },
+        { status: 403 }
+      );
     }
 
     let processedItems: any[] = [];
@@ -514,16 +523,24 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const { id } = params;
   try {
-    const session = await getSession();
+    const session = await getSession(req);
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
     const businessId = await getActiveBusinessId(req);
     const { deleteSale } = await import("@/services/salesService");
 
     const result = await deleteSale(
       id,
       businessId,
-      session?.userId,
-      session?.name
+      session.userId,
+      session.name
     );
+
+    const { isImeiTrackingEnabled, releaseSaleImeis } = await import("@/lib/imeiHelper");
+    if (await isImeiTrackingEnabled(businessId)) {
+      await releaseSaleImeis(businessId, id).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
@@ -534,12 +551,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     try {
       const businessId = await getActiveBusinessId(req);
       const { storeDeleteSale } = await import("@/lib/fallbackStore");
-      let removed = storeDeleteSale(id, businessId);
-      if (!removed) {
-        removed = storeDeleteSale(id);
-      }
+      const removed = storeDeleteSale(id, businessId);
 
       if (removed) {
+        const { isImeiTrackingEnabled, releaseSaleImeis } = await import("@/lib/imeiHelper");
+        if (await isImeiTrackingEnabled(businessId)) {
+          await releaseSaleImeis(businessId, id).catch(() => {});
+        }
         return NextResponse.json({
           success: true,
           message: `Invoice #${removed.invoiceNumber} deleted successfully.`,

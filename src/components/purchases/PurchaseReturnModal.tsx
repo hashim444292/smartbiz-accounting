@@ -49,7 +49,7 @@ export function PurchaseReturnModal({
 }: PurchaseReturnModalProps) {
   const { t, language } = useLanguage();
   const { activeCompany } = useAuth();
-  const imeiEnabled = Boolean(activeCompany?.enableImeiTracking);
+  const [imeiEnabled, setImeiEnabled] = useState(Boolean(activeCompany?.enableImeiTracking));
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
   const [purchaseImeis, setPurchaseImeis] = useState<any[]>([]);
   const [selectedImeis, setSelectedImeis] = useState<string[]>([]);
@@ -93,24 +93,21 @@ export function PurchaseReturnModal({
       setReturnQtys(initialQtys);
       setSelectedImeis([]);
 
-      if (imeiEnabled) {
-        const headers: Record<string, string> = {};
-        if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
-        fetch(`/api/imei?purchaseId=${encodeURIComponent(purchase.id)}`, { headers, cache: "no-store" })
-          .then((r) => r.json())
-          .then((json) => {
-            if (json.success && Array.isArray(json.data)) {
-              setPurchaseImeis(json.data);
-            } else {
-              setPurchaseImeis([]);
-            }
-          })
-          .catch(() => setPurchaseImeis([]));
-      } else {
-        setPurchaseImeis([]);
-      }
+      const headers: Record<string, string> = {};
+      if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
+      fetch(`/api/imei?purchaseId=${encodeURIComponent(purchase.id)}`, { headers, cache: "no-store" })
+        .then((r) => r.json())
+        .then((json) => {
+          if (json.success) {
+            setImeiEnabled(Boolean(json.enabled));
+            if (Array.isArray(json.data)) setPurchaseImeis(json.data);
+          } else {
+            setPurchaseImeis([]);
+          }
+        })
+        .catch(() => setPurchaseImeis([]));
     }
-  }, [isOpen, purchase, itemRows, imeiEnabled, activeCompany?.id]);
+  }, [isOpen, purchase, itemRows, activeCompany?.id]);
 
   const handleQtyChange = (itemId: string, newQty: number, maxQty: number) => {
     const clamped = Math.max(0, Math.min(maxQty, Math.round(newQty * 10000) / 10000));
@@ -227,9 +224,11 @@ export function PurchaseReturnModal({
         ? `${categoryLabels[reasonCategory] || reasonCategory}: ${customNotes.trim()}`
         : categoryLabels[reasonCategory] || "Vendor merchandise return";
 
+      const postHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeCompany?.id) postHeaders["x-business-id"] = activeCompany.id;
       const res = await fetch(`/api/purchases/${purchase.id}/reverse`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: postHeaders,
         body: JSON.stringify({
           reason: finalReason,
           items: itemsPayload,

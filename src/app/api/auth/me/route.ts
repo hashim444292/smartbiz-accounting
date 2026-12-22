@@ -41,9 +41,19 @@ export async function GET(req: NextRequest) {
             (sMap["fbr_pos_id"] ? "TIER1_POS" : "DIGITAL_INVOICING");
           const pkg = sMap["software_package_type"] || b.packageType || "FULL_SUITE";
           const isDi = pkg !== "ACCOUNTING_ONLY" && (intType === "DIGITAL_INVOICING" || intType === "BOTH");
+          const rawModules = Array.isArray(b.enabledModules) ? b.enabledModules : [];
+          const resolvedModules =
+            rawModules.length > 0
+              ? rawModules
+              : pkg === "ACCOUNTING_ONLY"
+                ? ["sales", "purchases", "inventory", "accounting", "reports", "aiEntry", "bulkImport"]
+                : pkg === "FBR_INVOICING_ONLY"
+                  ? ["sales", "pos", "compliance", "bulkImport", "reports"]
+                  : ["sales", "pos", "purchases", "inventory", "accounting", "compliance", "reports", "aiEntry", "bulkImport"];
           return {
             ...b,
             packageType: pkg,
+            enabledModules: resolvedModules,
             integrationType: intType,
             fbrIntegrationType: intType,
             fbrPosId: sMap["fbr_pos_id"] || null,

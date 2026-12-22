@@ -1594,10 +1594,25 @@ async function executeTransmitSaleToFbr(
     } else if (forcedEngine === "DIGITAL_INVOICING") {
       isPos = false;
     } else {
-      // Automatic routing: if customer has registered tax ID (NTN or CNIC) -> B2B Digital Invoicing (DI)
+      // Automatic routing: if customer has registered tax ID (NTN or CNIC, including customer.notes JSON) -> B2B Digital Invoicing (DI)
       // Otherwise walk-in / retail counter sale -> Tier-1 Retail POS (IMS)
-      const hasTaxId = Boolean(sale.customer?.ntn || sale.customer?.cnic);
-      isPos = !hasTaxId;
+      let custNotesObj: any = {};
+      if (typeof sale.customer?.notes === "string") {
+        try { custNotesObj = JSON.parse(sale.customer.notes); } catch {}
+      }
+      let saleMetaObj: any = {};
+      if (typeof sale.notes === "string") {
+        try { saleMetaObj = JSON.parse(sale.notes); } catch {}
+      }
+      const hasTaxId = Boolean(
+        sale.customer?.ntn ||
+        sale.customer?.cnic ||
+        custNotesObj?.ntn ||
+        custNotesObj?.cnic ||
+        saleMetaObj?.customerNtn ||
+        saleMetaObj?.customerCnic
+      );
+      isPos = saleMetaObj?.invoiceType === "DIGITAL_INVOICING" ? false : (saleMetaObj?.invoiceType === "TIER1_POS" ? true : !hasTaxId);
     }
   }
 
@@ -2057,7 +2072,11 @@ export async function executeTransmitFbrCreditNote(
 
   let isPos = config.integrationType === "TIER1_POS";
   if (config.integrationType === "BOTH") {
-    const hasTaxId = Boolean(sale.customer?.ntn || sale.customer?.cnic);
+    let custNotesObj: any = {};
+    if (typeof sale.customer?.notes === "string") {
+      try { custNotesObj = JSON.parse(sale.customer.notes); } catch {}
+    }
+    const hasTaxId = Boolean(sale.customer?.ntn || sale.customer?.cnic || custNotesObj?.ntn || custNotesObj?.cnic);
     isPos = !hasTaxId;
   }
 

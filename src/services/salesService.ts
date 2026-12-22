@@ -868,6 +868,34 @@ export async function reverseSale(
       );
       const refundAcc = isBankRefund ? "1020" : "1010";
       revLines.push({ accountCode: refundAcc, debit: new Decimal(0), credit: cashRefund }); // Cash / Bank Refund
+
+      const targetCb = await tx.cashBankAccount.findFirst({
+        where: {
+          businessId: sale.businessId,
+          type: isBankRefund ? "BANK" : "CASH",
+          isActive: true,
+        },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      });
+      if (targetCb) {
+        await tx.cashBankAccount.update({
+          where: { id: targetCb.id },
+          data: { balance: { decrement: cashRefund.toNumber() } },
+        });
+      }
+      await tx.payment.create({
+        data: {
+          businessId: sale.businessId,
+          date: new Date(),
+          type: "DISBURSEMENT",
+          customerId: sale.customerId || null,
+          partyName: sale.customerName || "Customer Refund",
+          amount: cashRefund.toNumber(),
+          paymentMethod: isBankRefund ? "BANK" : "CASH",
+          accountId: targetCb?.id || null,
+          notes: `Sales Return Cash Refund for #${sale.invoiceNumber}`,
+        },
+      });
     }
 
     await createJournalEntry(tx, {
@@ -1027,17 +1055,24 @@ export async function deleteSale(
       }
     }
 
-    // 2. Revert inventory stock if deducted (iterate movements once per sale)
+    // 2. Revert inventory stock (subtract any already-returned quantities so returned items are NOT double-restocked)
     const movements = await tx.inventoryTransaction.findMany({
       where: { businessId, referenceId: sale.id },
     });
+    const netOutByProd: Record<string, Decimal> = {};
     for (const m of movements) {
-      const product = await tx.product.findUnique({ where: { id: m.productId } });
+      if (!m.productId) continue;
+      if (!netOutByProd[m.productId]) netOutByProd[m.productId] = toDecimal(0);
+      // SALE movements are negative (stock out); SALE_RETURN movements are positive (already restocked)
+      netOutByProd[m.productId] = netOutByProd[m.productId].sub(toDecimal(m.quantity));
+    }
+    for (const [productId, qtyToRestore] of Object.entries(netOutByProd)) {
+      if (qtyToRestore.lte(0)) continue;
+      const product = await tx.product.findUnique({ where: { id: productId } });
       if (product) {
-        const qty = toDecimal(m.quantity).abs();
         await tx.product.update({
-          where: { id: m.productId },
-          data: { currentStock: { increment: qty.toNumber() } },
+          where: { id: productId },
+          data: { currentStock: { increment: qtyToRestore.toNumber() } },
         });
       }
     }
@@ -1047,12 +1082,21 @@ export async function deleteSale(
       where: { businessId, referenceId: sale.id },
     });
 
-    // 4. Delete journal entries linked to this sale
+    // 4. Reverse account balances & delete journal entries linked to this sale
     const journalEntries = await tx.journalEntry.findMany({
       where: { businessId, referenceId: sale.id },
-      select: { id: true },
+      include: { lines: true },
     });
     if (journalEntries.length > 0) {
+      for (const je of journalEntries) {
+        for (const line of je.lines) {
+          const netDelta = toDecimal(line.credit).sub(toDecimal(line.debit)).toNumber();
+          await tx.account.update({
+            where: { id: line.accountId },
+            data: { balance: { increment: netDelta } },
+          }).catch(() => null);
+        }
+      }
       const jeIds = journalEntries.map((j) => j.id);
       await tx.journalLine.deleteMany({
         where: { journalEntryId: { in: jeIds } },
@@ -1091,6 +1135,8 @@ export async function deleteSale(
     return { success: true, id: sale.id, invoiceNumber: sale.invoiceNumber };
   });
 }
+
+// Note: wrap deleteSale post-transaction IMEI release cleanly by calling releaseSaleImeis in callers or wrapper:
 
 /**
  * Permanently deletes multiple sale invoices.

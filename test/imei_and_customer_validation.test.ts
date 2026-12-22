@@ -9,6 +9,8 @@ import {
   markSaleImeisSold,
   markPurchaseReturnImeis,
   markSaleReturnImeis,
+  removePurchaseImeis,
+  releaseSaleImeis,
   getImeiRecords,
 } from "@/lib/imeiHelper";
 import { POST as createCustomerPost } from "@/app/api/customers/route";
@@ -125,5 +127,30 @@ describe("IMEI Tracking & Customer Registration Validation", () => {
     });
     const res3 = await createCustomerPost(diMissingCnicReq);
     expect(res3.status).toBe(400);
+  });
+
+  it("blocks deleting purchase with SOLD IMEIs and restores SOLD IMEIs on sale release", async () => {
+    await registerPurchaseImeis(posBizId, {
+      purchaseId: "pur-del-1",
+      items: [{ productId: "prod-p1", imeis: ["999000111222333"] }],
+    });
+    await markSaleImeisSold(posBizId, {
+      saleId: "sale-del-1",
+      invoiceNumber: "INV-DEL-1",
+      items: [{ productId: "prod-p1", imeis: ["999000111222333"] }],
+    });
+
+    // Purchase delete must be blocked while IMEI is SOLD
+    await expect(removePurchaseImeis(posBizId, "pur-del-1")).rejects.toThrow("already been sold");
+
+    // Deleting/reversing the sale releases IMEI back to IN_STOCK
+    await releaseSaleImeis(posBizId, "sale-del-1");
+    const afterRelease = await getImeiRecords(posBizId, { productId: "prod-p1" });
+    expect(afterRelease[0]?.status).toBe("IN_STOCK");
+
+    // Now purchase can be deleted and IMEI is cleanly removed
+    await removePurchaseImeis(posBizId, "pur-del-1");
+    const afterDelete = await getImeiRecords(posBizId, { productId: "prod-p1" });
+    expect(afterDelete.length).toBe(0);
   });
 });
