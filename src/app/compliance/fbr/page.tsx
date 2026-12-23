@@ -59,8 +59,8 @@ export default function FbrCompliancePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // FBR Sandbox 12 Scenarios State
-  const [passedScenarios, setPassedScenarios] = useState<string[]>(["SN001", "SN002"]);
+  // FBR Sandbox Scenarios State (only real passed scenarios, no hardcoded pre-fills)
+  const [passedScenarios, setPassedScenarios] = useState<string[]>([]);
   const [transmittingScenario, setTransmittingScenario] = useState<string | null>(null);
   const [isAutoCertifying, setIsAutoCertifying] = useState(false);
 
@@ -842,11 +842,11 @@ export default function FbrCompliancePage() {
         try {
           const arr = JSON.parse(stored);
           if (Array.isArray(arr)) {
-            setPassedScenarios(Array.from(new Set(["SN001", "SN002", "SN006", "SN016", "SN017", "SN024", "SN026", "SN027", "SN028", ...arr])));
+            setPassedScenarios(Array.from(new Set(arr)));
           }
         } catch {}
       } else {
-        setPassedScenarios(["SN001", "SN002", "SN006", "SN016", "SN017", "SN024", "SN026", "SN027", "SN028"]);
+        setPassedScenarios([]);
       }
     }
   }, [activeCompany?.id]);
@@ -901,9 +901,9 @@ export default function FbrCompliancePage() {
     }
   };
 
-  const handleAutoCertifyAll = async () => {
+  const handleAutoCertifyAll = async (forceAll = false) => {
     setIsAutoCertifying(true);
-    const pending = SCENARIO_DEFS.filter((s) => !passedScenarios.includes(s.id));
+    const pending = forceAll ? SCENARIO_DEFS : SCENARIO_DEFS.filter((s) => !passedScenarios.includes(s.id));
     let passedCount = 0;
 
     for (let i = 0; i < pending.length; i++) {
@@ -1496,10 +1496,10 @@ export default function FbrCompliancePage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={handleAutoCertifyAll}
+                  onClick={() => handleAutoCertifyAll(false)}
                   disabled={isAutoCertifying || transmittingScenario !== null || passedScenarios.length >= SCENARIO_DEFS.length}
                   className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
                 >
@@ -1511,6 +1511,16 @@ export default function FbrCompliancePage() {
                       ? "All Scenarios Passed! 🎉"
                       : `⚡ Auto-Certify Remaining (${Math.max(0, SCENARIO_DEFS.length - passedScenarios.length)})`}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAutoCertifyAll(true)}
+                  disabled={isAutoCertifying || transmittingScenario !== null}
+                  className="px-3.5 py-2.5 rounded-xl border border-purple-300 bg-white hover:bg-purple-50 disabled:opacity-50 text-purple-700 font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  title="Force transmit ALL 19 scenarios (including SN001, SN002, SN006, SN016, SN017, SN024, SN026-SN028) to FBR Sandbox"
+                >
+                  <RotateCcw className={`h-3.5 w-3.5 ${isAutoCertifying ? "animate-spin" : ""}`} />
+                  <span>Force Re-Run All ({SCENARIO_DEFS.length})</span>
                 </button>
               </div>
             </div>
