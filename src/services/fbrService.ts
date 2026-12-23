@@ -1329,6 +1329,7 @@ export async function testFbrToken(
       };
     } else {
       const baseMsg =
+        json?.validationResponse?.error ||
         json?.fault?.description ||
         json?.fault?.message ||
         json?.message ||
@@ -1336,7 +1337,7 @@ export async function testFbrToken(
         `FBR Gateway returned HTTP ${res.status}`;
       const hint401 =
         res.status === 401
-          ? ` [Env: ${environment.toUpperCase()}, Mode: ${isPos ? "TIER1_POS" : "DIGITAL_INVOICING"}] — Check: (1) Sandbox vs Production environment mismatch, (2) POS vs Digital Invoicing token mismatch, or (3) Token expired/invalid or Server IP not whitelisted on FBR IRIS.`
+          ? ` [Env: ${environment.toUpperCase()}, Mode: ${isPos ? "TIER1_POS" : "DIGITAL_INVOICING"}]`
           : "";
       return {
         success: false,
