@@ -32,6 +32,8 @@ export function cleanFbrToken(raw?: string | null): string {
   if (!raw) return "";
   return String(raw)
     .trim()
+    .replace(/^["']+|["']+$/g, "")
+    .trim()
     .replace(/^Bearer\s+/i, "")
     .replace(/^["']+|["']+$/g, "")
     .trim();
