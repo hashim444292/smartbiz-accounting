@@ -27,6 +27,16 @@ export const FBR_POS_ENDPOINTS = {
   },
 };
 
+// ── SANITIZE FBR BEARER TOKEN ────────────────────────────────────────────────
+export function cleanFbrToken(raw?: string | null): string {
+  if (!raw) return "";
+  return String(raw)
+    .trim()
+    .replace(/^Bearer\s+/i, "")
+    .replace(/^["']+|["']+$/g, "")
+    .trim();
+}
+
 // ── SAFE FBR GATEWAY JSON PARSER ─────────────────────────────────────────────
 export function parseFbrResponse(resText: string): any {
   if (!resText || typeof resText !== "string") return {};
@@ -1167,7 +1177,7 @@ export async function testFbrToken(
     ? FBR_POS_ENDPOINTS[environment].postInvoice
     : FBR_ENDPOINTS[environment].validateInvoice;
 
-  let effectiveToken = (token || "").trim();
+  let effectiveToken = cleanFbrToken(token);
   if (isPos) {
     if (!effectiveToken || effectiveToken.startsWith("121f8deb")) {
       effectiveToken = "7c8ba514-1b87-37a6-bda7-162c95c4d826";
@@ -1318,15 +1328,20 @@ export async function testFbrToken(
         fbrResponse: json,
       };
     } else {
+      const baseMsg =
+        json?.fault?.description ||
+        json?.fault?.message ||
+        json?.message ||
+        json?.error ||
+        `FBR Gateway returned HTTP ${res.status}`;
+      const hint401 =
+        res.status === 401
+          ? ` [Env: ${environment.toUpperCase()}, Mode: ${isPos ? "TIER1_POS" : "DIGITAL_INVOICING"}] — Check: (1) Sandbox vs Production environment mismatch, (2) POS vs Digital Invoicing token mismatch, or (3) Token expired/invalid or Server IP not whitelisted on FBR IRIS.`
+          : "";
       return {
         success: false,
         statusCode: res.status,
-        message:
-          json?.fault?.description ||
-          json?.fault?.message ||
-          json?.message ||
-          json?.error ||
-          `FBR Gateway returned HTTP ${res.status}`,
+        message: `${baseMsg}${hint401}`,
         endpoint: url,
         fbrResponse: json,
       };
@@ -1449,7 +1464,7 @@ export async function executeTransmitScenarioTest(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${cleanFbrToken(token)}`,
     },
     body: JSON.stringify(payload),
   });
@@ -1670,7 +1685,7 @@ async function executeTransmitSaleToFbr(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${cleanFbrToken(token)}`,
         },
         body: JSON.stringify(payload),
       });
@@ -2292,7 +2307,7 @@ export async function executeTransmitFbrCreditNote(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${cleanFbrToken(token)}`,
         },
         body: JSON.stringify(payload),
       });
