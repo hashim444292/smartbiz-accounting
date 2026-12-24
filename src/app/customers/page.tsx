@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/decimal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Plus, Search, Phone, ArrowRight } from "lucide-react";
+import { Plus, Search, Phone, ArrowRight, Pencil } from "lucide-react";
 
 import { useAuth } from "@/context/AuthContext";
 import { invalidateCache, useAutoSync } from "@/lib/clientCache";
@@ -19,6 +19,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<any>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
 
   // Form
@@ -66,7 +67,49 @@ export default function CustomersPage() {
     fetchCustomers(opts?.silent ?? true);
   });
 
-  const handleCreateCustomer = async (e: React.FormEvent) => {
+  const resetForm = () => {
+    setName("");
+    setBusinessName("");
+    setPhone("");
+    setEmail("");
+    setAddress("");
+    setNtn("");
+    setCnic("");
+    setProvince("Sindh");
+    setTaxStatus("UNREGISTERED");
+    setOpeningBalance(0);
+    setCreditLimit(0);
+    setFormError(null);
+  };
+
+  const openAddModal = () => {
+    setEditingCustomer(null);
+    resetForm();
+    setShowAddModal(true);
+  };
+
+  const openEditModal = (c: any) => {
+    setEditingCustomer(c);
+    setFormError(null);
+    setName(c.name || "");
+    setBusinessName(c.businessName || "");
+    setPhone(c.phone || "");
+    setEmail(c.email || "");
+    setAddress(c.address || "");
+    setProvince(c.province || "Sindh");
+    setNtn(c.ntn || "");
+    setCnic(c.cnic || "");
+    setTaxStatus(
+      c.taxStatus === "REGISTERED" || (c.ntn && String(c.ntn).replace(/[^0-9]/g, "").length >= 7)
+        ? "REGISTERED"
+        : "UNREGISTERED"
+    );
+    setOpeningBalance(Number(c.openingBalance || 0));
+    setCreditLimit(Number(c.creditLimit || 0));
+    setShowAddModal(true);
+  };
+
+  const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -108,8 +151,10 @@ export default function CustomersPage() {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (activeCompany?.id) headers["x-business-id"] = activeCompany.id;
-      const res = await fetch("/api/customers", {
-        method: "POST",
+      const isEdit = Boolean(editingCustomer?.id);
+      const url = isEdit ? `/api/customers/${editingCustomer.id}` : "/api/customers";
+      const res = await fetch(url, {
+        method: isEdit ? "PUT" : "POST",
         headers,
         body: JSON.stringify({
           name: name.trim(),
@@ -128,17 +173,8 @@ export default function CustomersPage() {
       const json = await res.json();
       if (json.success) {
         setShowAddModal(false);
-        setName("");
-        setBusinessName("");
-        setPhone("");
-        setEmail("");
-        setAddress("");
-        setNtn("");
-        setCnic("");
-        setProvince("Sindh");
-        setTaxStatus("UNREGISTERED");
-        setOpeningBalance(0);
-        setCreditLimit(0);
+        setEditingCustomer(null);
+        resetForm();
         invalidateCache();
         fetchCustomers();
       } else {
@@ -170,7 +206,7 @@ export default function CustomersPage() {
             <span className="font-bold text-rose-600 dark:text-rose-400">{formatMoney(totalReceivables)}</span>
           </p>
         </div>
-        <Button variant="primary" size="sm" onClick={() => setShowAddModal(true)}>
+        <Button variant="primary" size="sm" onClick={openAddModal}>
           <Plus className="h-4 w-4 mr-1.5" />
           Add Customer
         </Button>
@@ -255,13 +291,25 @@ export default function CustomersPage() {
                       {formatMoney(c.currentBalance)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => setSelectedCustomer(c)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50"
-                      >
-                        <span>Statement</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(c)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          title="Edit Buyer / Customer Details"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCustomer(c)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+                        >
+                          <span>Statement</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -271,9 +319,16 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      {/* Add Customer Modal */}
-      <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Register Customer Account (Digital Invoicing Ready)">
-        <form onSubmit={handleCreateCustomer} className="space-y-3.5">
+      {/* Add / Edit Customer Modal */}
+      <Modal
+        isOpen={showAddModal}
+        onClose={() => {
+          setShowAddModal(false);
+          setEditingCustomer(null);
+        }}
+        title={editingCustomer ? "Edit Buyer / Customer Account" : "Register Customer Account (Digital Invoicing Ready)"}
+      >
+        <form onSubmit={handleSaveCustomer} className="space-y-3.5">
           {formError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
               ⚠️ {formError}
@@ -357,6 +412,7 @@ export default function CustomersPage() {
               type="number"
               step="0.01"
               value={openingBalance}
+              disabled={Boolean(editingCustomer)}
               onChange={(e) => setOpeningBalance(parseFloat(e.target.value) || 0)}
             />
             <Input
@@ -368,11 +424,18 @@ export default function CustomersPage() {
             />
           </div>
           <div className="pt-3 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setShowAddModal(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setShowAddModal(false);
+                setEditingCustomer(null);
+              }}
+            >
               Cancel
             </Button>
             <Button type="submit" variant="primary" isLoading={submitting}>
-              Save Customer
+              {editingCustomer ? "Update Customer" : "Save Customer"}
             </Button>
           </div>
         </form>
